@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cognate-stage1"
+version = "0.1.0"
+description = "Portable OpenCode and Hermes commit-interview integration"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+cognate = "cognate_stage1.cli:main"
+
+[tool.setuptools.package-data]
+cognate_stage1 = ["assets/**/*"]

@@ -1,0 +1,184 @@
+# Cognate Stage 1
+
+Cognate packages four OpenCode roles and the existing Hermes commit interview.
+The repository owns its role snapshots and architecture records. This machine
+owns Hermes profile selection, pending contribution claims, and interview
+bookmarks. Cognate does not choose agents or invent architectural rationale.
+
+## Install
+
+Requires Python 3.10+ and Git. OpenCode is needed to use the roles; Hermes is
+needed for interviews. Node.js 20+ and npm are required during `init` to
+provision the official Playwright CLI and a browser. On Windows, use Git for
+Windows. Browser provisioning may download files and needs network access on
+first use.
+
+```powershell
+cd "C:\path\to\cognate"
+py .\cognate.py install
+$cognate = Join-Path $env:LOCALAPPDATA 'cognate\cognate.pyz'
+py $cognate init C:\path\to\your-repository
+py $cognate doctor --repo C:\path\to\your-repository
+```
+
+`init` prompts for OpenCode placement (local, global, none), an available
+Hermes profile or disabled interviews, post-commit interviews, and AI
+provenance when run in a terminal. For scripts, supply choices explicitly:
+
+```powershell
+py $cognate init C:\path\to\repo --agents local --hermes-profile executor --interviews --provenance --non-interactive
+```
+
+Use `--no-interviews` to initialize without Hermes. You can later run:
+
+```powershell
+py $cognate configure hermes --repo C:\path\to\repo --profile executor
+py $cognate configure hermes --repo C:\path\to\repo --disable
+```
+
+`hermes profile list` supplies the available names. Cognate invokes Hermes
+configuration with `hermes -p <selected-profile>` and stores the choice under
+the repository's Git directory. It never changes the sticky default profile.
+The chosen profile's gateway must be running and reachable. When Hermes serves
+named profiles through its default-profile multiplexer, Cognate installs a
+profile-bound subscription in Hermes' existing hot-reloaded webhook store. It
+uses the default listener's port and
+`/p/<profile>/webhooks/cognate-commit-review-<profile>`.
+Otherwise it uses the selected profile's webhook port. A failed delivery stays
+queued.
+
+## Repository layout
+
+- `.opencode/agents/` gets local snapshots of Architecture Partner, Vibe Coder,
+  Implementer, and Implementer Worker by default. Re-running `init` never
+  overwrites an existing role file, including user model/provider edits.
+- `.agents/skills/` gets independent snapshots of the bundled skills, the
+  official Playwright CLI skill, and `ui-verification`. Re-running `init` keeps
+  each existing skill directory as-is, including user edits. The generated
+  `.playwright/cli.config.json` is likewise kept if it already exists.
+- `.cognate/cognate.py` runs the repository's installed CLI archive. The
+  `.cognate/intent-store/` client and OpenCode `/intent-dump` command remain
+  available. Intent records, AI architecture records, and consumed provenance
+  under `.cognate/` may be committed for collaborators.
+- `.git/cognate/` holds the local CLI archive, settings, queued commit events,
+  pending contribution claims, pending intent dumps, and the review bookmark.
+  This state is machine-local and is not committed.
+- `.git/hooks/post-commit` is Cognate's thin wrapper. If an unrelated hook
+  existed, Cognate saves its exact bytes and mode, runs it, and preserves its
+  exit status. The Cognate action never fails a commit when Hermes is missing.
+
+`core.hooksPath` is reported as a conflict when interviews are enabled; Cognate
+does not overwrite a shared hook directory. Existing Cognate Stage 1 intent
+records remain in place on re-init. Its old Git exclude block is removed so
+records can be versioned; pending dumps and the bookmark are copied to
+Git-local storage. The old source files are left for inspection.
+
+## Skills and UI verification
+
+The [skill catalog](SKILLS.md) describes each bundled skill, its source and
+known dependencies. The `research` skill is available on demand to all four
+roles and as `/research` in OpenCode; it adds no external service. `init`
+invokes the official `@playwright/cli` package in
+an isolated temporary workspace, installs its current `.agents` skill, and
+verifies that its selected browser opens. It copies the official skill and
+browser configuration into the repository. The CLI is installed with npm
+globally when absent; it must remain on `PATH` when OpenCode runs. Cognate
+does not generate `opencode.json` or `opencode.jsonc`. Role files retain
+role-specific edit limits where specified and the Architecture Partner and Vibe
+Coder's worker delegation approval. Implementer inherits OpenCode's edit
+default. Architecture Partner and Vibe Coder both inherit OpenCode's bash
+default so they can inspect the repository and run checks. The roles omit
+`bash: ask` and all wildcard task denials; OpenCode's native defaults apply to
+omitted permissions.
+
+For UI changes, the Implementer and Implementer Worker load `ui-verification`
+and `playwright-cli` to run the changed screen in a browser, exercise its
+affected flow, check a narrow viewport and keyboard operation, and report
+the checks. Architecture Partner and Vibe Coder include this requirement in
+UI implementation handoffs. OpenCode discovers the skills on demand from
+`.agents/skills/` for every project-local role.
+
+To change the library, add, edit, or remove a directory under
+`cognate_stage1/assets/skills/`. Each skill needs `SKILL.md` with a valid
+`name` matching its directory and a `description`. Keep its references,
+scripts, assets, license and attribution alongside it. Then run
+`python cognate.py install` to rebuild the installed CLI archive. New `init`
+calls receive the updated library. Existing project skill directories are
+snapshots and are never synchronized automatically; copy changes into one
+manually after reviewing its local edits. Removing a bundled skill stops
+future installs and does not delete existing project snapshots. Repository
+`uninstall` likewise preserves project skills and agent role snapshots.
+
+An older Stage 1 repository with an installed hook needs an explicit Hermes
+choice on its first redesign re-init. Cognate reports this instead of silently
+disabling its interview. The older global route and agent files remain in
+place until Cognate is removed with `uninstall-global`; the new `install`
+command does not silently change the default Hermes profile.
+
+## AI provenance workflow
+
+The Implementer and Implementer Worker record their own AI contribution after
+code edits. A direct Implementer example:
+
+```powershell
+python .cognate/cognate.py contribution add --architecture-owner human --role implementer --intent "add task filtering" --files "src/tasks.py,tests/test_tasks.py"
+```
+
+The command returns a pending ID. If the files change, call it again with
+`--id <pending-id>` to refresh the snapshot. For AI-owned architecture, Vibe
+Coder first saves a declared design via `architecture put --id <id> --file
+<design.md>`, then hands the ID to Implementer Worker. A pending contribution
+remains pending until a commit has the same base SHA, covers the claimed file
+set without overlapping claims, and contains those exact Git blob contents.
+Unmatched work is never attributed automatically. Cognate metadata is a
+workflow claim, not cryptographic authorship proof.
+
+The interview reads the exact commit diff, consumed provenance, any AI design
+record, prior rationale, pending intent dumps, and the review bookmark. It
+asks about human-owned decisions and audits AI-owned design against the
+declared boundary. It writes no rationale until the user answers. Default
+provenance for an unmatched commit is human implementation and human
+architecture.
+
+## Operations
+
+```powershell
+py $cognate retry C:\path\to\repo
+py $cognate doctor --repo C:\path\to\repo
+py $cognate uninstall C:\path\to\repo
+py $cognate uninstall-global
+```
+
+`retry` sends queued exact-SHA events after the selected Hermes gateway
+returns. `doctor` reports missing programs, changed files, hook problems,
+profile route or gateway problems, and queued events. Repository uninstall
+restores a previous hook and removes only unchanged Cognate runtime files.
+It preserves local role snapshots, architecture and rationale records,
+pending work, and queued commits. Global uninstall removes unchanged Cognate
+runtime/profile assets and restores Hermes settings that Cognate changed;
+modified assets produce a conflict instead of being deleted.
+
+On Windows, each commit event has its full SHA as a stable delivery ID. Cognate
+retries a transiently failed delivery in a detached process, so the Git commit
+does not wait for Hermes. After Hermes saves its reply, Cognate opens that
+session in Hermes Desktop using the installed `hermes://` handler. Hermes
+Desktop must be installed and its URL handler registered for automatic opening.
+On Windows, `doctor` reports a missing URL handler.
+If it is not available, the interview remains in the selected profile's session
+store: run `hermes -p <profile> sessions list`, then open the session in Hermes.
+If the gateway stays unavailable, the event stays in `.git/cognate/queue/`;
+`cognate retry <repo>` sends it later. The webhook route itself keeps Hermes'
+supported `log` delivery mode because Desktop is not a webhook delivery target.
+
+## Verification and limits
+
+The integration suite initializes two independent repositories, uses real
+Git post-commit hooks, checks offline queueing, prior hook preservation,
+local snapshot idempotency, optional global roles, AI architecture records,
+exact commit provenance matching, rationale retrieval, and safe repository
+uninstall. The Hermes profile routing test verifies explicit `-p` use without
+changing a real profile. Live delivery depends on the selected profile's
+gateway and network state; run `doctor`, restart that profile's gateway after
+installing a new route, then `retry` queued commits. Hermes may need a desktop
+session to complete the interview, and Cognate cannot create user rationale
+without the user's answers.
