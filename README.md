@@ -77,7 +77,11 @@ Git-local storage. The old source files are left for inspection.
 
 The [skill catalog](SKILLS.md) describes each bundled skill, its source and
 known dependencies. The `research` skill is available on demand to all four
-roles and as `/research` in OpenCode; it adds no external service. `init`
+roles and as `/research` in OpenCode; it adds no external service. The Architecture Partner loads
+`collaborative-architecture-reasoning` for substantive architecture discussions:
+it helps discover domain boundaries, challenge assumptions, and converge on the
+next implementable slice without taking ownership away from the user.
+`init`
 invokes the official `@playwright/cli` package in
 an isolated temporary workspace, installs its current `.agents` skill, and
 verifies that its selected browser opens. It copies the official skill and
@@ -105,7 +109,12 @@ scripts, assets, license and attribution alongside it. Then run
 `python cognate.py install` to rebuild the installed CLI archive. New `init`
 calls receive the updated library. Existing project skill directories are
 snapshots and are never synchronized automatically; copy changes into one
-manually after reviewing its local edits. Removing a bundled skill stops
+manually after reviewing its local edits. For existing repositories, re-run the rebuilt archive's `init` with your existing
+configuration choices to install the new skill if absent. Manually merge the
+updated `cognate_stage1/assets/opencode/architecture-partner.md` into your
+selected local or global agent snapshot, preserving model/provider settings and
+custom edits; `init` deliberately does not overwrite it.
+Removing a bundled skill stops
 future installs and does not delete existing project snapshots. Repository
 `uninstall` likewise preserves project skills and agent role snapshots.
 

@@ -102,7 +102,11 @@ class IntegrationTest(unittest.TestCase):
         self.init(first, "executor")
         self.init(second, "executor")
         skills = first / ".agents/skills"
-        self.assertEqual(len(list(skills.glob("*/SKILL.md"))), 8)
+        self.assertEqual(len(list(skills.glob("*/SKILL.md"))), 9)
+        architecture_skill = skills / "collaborative-architecture-reasoning/SKILL.md"
+        self.assertIn("name: collaborative-architecture-reasoning", architecture_skill.read_text(encoding="utf-8"))
+        self.assertEqual(architecture_skill.read_bytes(), cli.bundled_skills()["collaborative-architecture-reasoning"]["SKILL.md"])
+        self.assertEqual(architecture_skill.read_bytes(), (second / ".agents/skills/collaborative-architecture-reasoning/SKILL.md").read_bytes())
         self.assertFalse((skills / "contract-author").exists())
         research = (skills / "research/SKILL.md").read_text(encoding="utf-8")
         self.assertIn("name: research", research)
@@ -115,6 +119,7 @@ class IntegrationTest(unittest.TestCase):
         role.write_text(role.read_text(encoding="utf-8") + "\nmodel: user-choice\n", encoding="utf-8")
         self.init(first, "executor")
         self.assertIn("model: user-choice", role.read_text(encoding="utf-8"))
+        self.assertIn("collaborative-architecture-reasoning", (second / ".opencode/agents/architecture-partner.md").read_text(encoding="utf-8"))
         self.assertEqual((skills / "ui-verification/SKILL.md").read_text(encoding="utf-8"), "user version\n")
         for name in cli.ROLE_NAMES:
             installed_role = (second / ".opencode/agents" / f"{name}.md").read_text(encoding="utf-8")
