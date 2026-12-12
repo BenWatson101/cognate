@@ -28,6 +28,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from urllib.parse import urlsplit, urlunsplit
 from . import provenance as contribution_store
+from . import playwright_runner
 
 
 ROUTE = "platforms.webhook.extra.routes.cognate-commit-review"
@@ -139,7 +140,7 @@ def bundled_skills() -> dict[str, dict[str, bytes]]:
 
 def playwright_command(*args: str, cwd: Path, timeout: int = 300) -> str:
     try:
-        proc = subprocess.run(args, cwd=cwd, text=True, capture_output=True, timeout=timeout)
+        proc = playwright_runner.run_isolated(list(args), cwd=cwd, timeout=timeout)
     except subprocess.TimeoutExpired as exc:
         raise CognateError(f"Playwright setup timed out: {' '.join(args[:2])}") from exc
     if proc.returncode:
@@ -169,21 +170,21 @@ def provision_playwright(staging: Path) -> dict:
         installed = False
     if not installed:
         playwright_command(npm, "install", "-g", "@playwright/cli@latest", cwd=staging)
-    executable = shutil.which("playwright-cli")
-    if not executable:
-        raise CognateError("@playwright/cli installed, but playwright-cli is not on PATH; add npm's global bin directory")
-    cli_version = playwright_command(executable, "--version", cwd=staging, timeout=15)
-    playwright_command(executable, "install", "--skills=agents", cwd=staging)
+    executable = playwright_runner.cli_command()
+    cli_version = playwright_command(*executable, "--version", cwd=staging, timeout=15)
+    playwright_command(*executable, "install", "--skills=agents", cwd=staging)
+    playwright_command(*executable, "install-browser", "chromium", cwd=staging)
     skill_path = staging / ".agents/skills/playwright-cli"
     config_path = staging / ".playwright/cli.config.json"
     if not (skill_path / "SKILL.md").is_file() or not config_path.is_file():
         raise CognateError("Playwright CLI did not generate its skill and browser configuration")
     session = "cognate-init-" + secrets.token_hex(4)
     try:
-        playwright_command(executable, f"-s={session}", "open", "about:blank", cwd=staging, timeout=60)
+        playwright_command(*executable, f"-s={session}", "open", "about:blank",
+                           "--browser=chromium", cwd=staging, timeout=60)
+        playwright_command(*executable, f"-s={session}", "snapshot", cwd=staging, timeout=30)
     finally:
-        subprocess.run((executable, f"-s={session}", "close"), cwd=staging,
-                       text=True, capture_output=True, timeout=30)
+        playwright_command(*executable, f"-s={session}", "close", cwd=staging, timeout=30)
     return {"version": cli_version, "skill": resource_tree(skill_path),
             "config": config_path.read_bytes()}
 
@@ -1192,7 +1193,19 @@ def main(argv: list[str] | None = None) -> int:
     put.add_argument("--repo", default=".")
     put.add_argument("--id", required=True)
     put.add_argument("--file", required=True)
+    sub = subs.add_parser("playwright", help="run the official Playwright CLI with isolated process handles")
+    sub.add_argument("--timeout", type=int, default=60, help="command timeout in seconds")
+    sub.add_argument("playwright_args", nargs=argparse.REMAINDER, help="-- followed by Playwright CLI arguments")
     args = parser.parse_args(argv)
+    if args.command == "playwright":
+        try:
+            forwarded = args.playwright_args
+            if forwarded and forwarded[0] == "--":
+                forwarded = forwarded[1:]
+            return playwright_runner.invoke(forwarded, cwd=Path.cwd(), timeout=args.timeout)
+        except (OSError, ValueError) as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
     dispatch = {"install": install_global, "init": init_repo, "review-trigger": review_trigger,
                 "watch-interview": watch_interview,
                 "session-id": session_id,
