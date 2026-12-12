@@ -99,12 +99,29 @@ default so they can inspect the repository and run checks. The roles omit
 `bash: ask` and all wildcard task denials; OpenCode's native defaults apply to
 omitted permissions.
 
-For UI changes, the Implementer and Implementer Worker load `ui-verification`
-and `playwright-cli` to run the changed screen in a browser, exercise its
-affected flow, check a narrow viewport and keyboard operation, and report
-the checks. Architecture Partner and Vibe Coder include this requirement in
-UI implementation handoffs. OpenCode discovers the skills on demand from
-`.agents/skills/` for every project-local role.
+All four roles automatically load `ui-workflow` for relevant UI work. It
+routes to specialists based on task intent, without loading every skill or
+changing the role's architecture ownership. New visual work uses design
+guidance; component work uses engineering guidance; interaction polish can
+use Emil Kowalski's design-engineering skill; scoped audits use Vercel's pinned
+guidelines. Standalone HTML artifact work can still use `claude-design`.
+Backend-only work does not require UI design skills.
+
+Implementer and Implementer Worker load `ui-verification` and `playwright-cli`
+for runnable UI changes. They exercise affected flows, check narrow viewports
+and keyboard behavior, and for visually meaningful changes inspect actual
+screenshots, critique the render and recapture after scoped fixes. Screenshot
+inspection must be reported as unverified if the model cannot view images.
+Architecture Partner and Vibe Coder include selected specialists and checks
+in authorized UI implementation handoffs. OpenCode discovers the skills on
+demand from `.agents/skills/` for every project-local role. This is prompt
+routing, not a deterministic enforcement engine.
+
+Existing projects: after rebuilding the archive and re-running init, manually
+merge the updated role snapshots and the existing `uiux`, `ui-verification`,
+and `frontend-ui-engineering` skill files (including `uiux/references/`).
+The three new skill directories are installed if absent. Preserve local
+model/provider settings, skill edits and unrelated files.
 
 From an initialized repository root, use the wrapper for every agent browser
 command (the official command arguments follow `--`):
