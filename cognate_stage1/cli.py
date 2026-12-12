@@ -1201,7 +1201,8 @@ def main(argv: list[str] | None = None) -> int:
     put.add_argument("--id", required=True)
     put.add_argument("--file", required=True)
     sub = subs.add_parser("playwright", help="run the official Playwright CLI with isolated process handles")
-    sub.add_argument("--timeout", type=int, default=60, help="command timeout in seconds")
+    sub.add_argument("--timeout", type=int, default=playwright_runner.DEFAULT_TIMEOUT,
+                     help="command timeout in seconds (default: %(default)s)")
     sub.add_argument("playwright_args", nargs=argparse.REMAINDER, help="-- followed by Playwright CLI arguments")
     args = parser.parse_args(argv)
     if args.command == "playwright":

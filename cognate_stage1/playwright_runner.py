@@ -9,6 +9,7 @@ import sys
 import tempfile
 
 IS_WINDOWS = os.name == "nt"
+DEFAULT_TIMEOUT = 20
 
 
 def cli_command() -> list[str]:
@@ -79,7 +80,7 @@ def run_isolated(command: list[str], *, cwd: Path, timeout: int) -> subprocess.C
         return subprocess.CompletedProcess(command, code, _output(stdout), _output(stderr))
 
 
-def invoke(args: list[str], *, cwd: Path, timeout: int = 60) -> int:
+def invoke(args: list[str], *, cwd: Path, timeout: int = DEFAULT_TIMEOUT) -> int:
     """Pass through CLI output and exit status; never automatically retry."""
     if not args:
         raise ValueError("Supply Playwright CLI arguments after --")
