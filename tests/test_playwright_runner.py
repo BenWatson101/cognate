@@ -75,6 +75,7 @@ class PlaywrightRunnerTest(unittest.TestCase):
             with patch.object(runner, "run_isolated", return_value=subprocess.CompletedProcess([], 7, "ok\n", "err\n")) as run:
                 self.assertEqual(runner.invoke(["-s=demo", "open"], cwd=Path.cwd()), 7)
                 self.assertEqual(run.call_args.args[0], ["cli", "-s=demo", "open", "--browser=chromium"])
+                self.assertEqual(run.call_args.kwargs["timeout"], 20)
             with patch.object(runner, "run_isolated", side_effect=subprocess.TimeoutExpired([], 2, output="partial\n")):
                 self.assertEqual(runner.invoke(["snapshot"], cwd=Path.cwd(), timeout=2), 124)
         self.assertIn("ok", output.getvalue())

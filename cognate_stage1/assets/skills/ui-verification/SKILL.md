@@ -23,7 +23,7 @@ python .cognate/cognate.py playwright -- -s=ui-check close
 
 Use the actual application URL/port. The wrapper defaults to managed Chromium
 for open; explicit browser or config options override it. It returns original
-CLI output and status, with a 60-second timeout per invocation. For longer
+CLI output and status, with a 20-second timeout per invocation. For longer
 operations use `playwright --timeout 120 -- ...` and set the shell-tool timeout
 above that bound (allow at least ten extra seconds). Do not use interactive or
 indefinite commands through the wrapper. Start the application separately using
