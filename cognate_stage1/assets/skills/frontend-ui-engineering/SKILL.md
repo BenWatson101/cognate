@@ -295,8 +295,10 @@ function useToggleTask() {
 ## See Also
 
 For browser and accessibility checks on changed UI, load the project-local
-`ui-verification` skill. The source bundle's detailed accessibility checklist
-was not included with the supplied skills.
+`ui-verification` skill. For scoped code review, use `web-design-guidelines`.
+The examples above are illustrative; follow the project's framework and
+architecture. Do not introduce new state stores or dependencies solely to match
+an example.
 
 ## Common Rationalizations
 

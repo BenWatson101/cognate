@@ -102,7 +102,15 @@ class IntegrationTest(unittest.TestCase):
         self.init(first, "executor")
         self.init(second, "executor")
         skills = first / ".agents/skills"
-        self.assertEqual(len(list(skills.glob("*/SKILL.md"))), 9)
+        self.assertEqual(len(list(skills.glob("*/SKILL.md"))), 12)
+        for name in ("ui-workflow", "web-design-guidelines", "emil-design-eng"):
+            self.assertEqual((skills / name / "SKILL.md").read_bytes(), cli.bundled_skills()[name]["SKILL.md"])
+        for relative in ("web-design-guidelines/references/command.md",
+                         "web-design-guidelines/LICENSE.txt", "emil-design-eng/LICENSE.txt"):
+            self.assertTrue((skills / relative).is_file())
+        for file in (skills / "uiux").rglob("*.md"):
+            self.assertNotIn("ux-store", file.read_text(encoding="utf-8"))
+        self.assertIn("visual critique unverified", (skills / "ui-verification/SKILL.md").read_text(encoding="utf-8"))
         architecture_skill = skills / "collaborative-architecture-reasoning/SKILL.md"
         self.assertIn("name: collaborative-architecture-reasoning", architecture_skill.read_text(encoding="utf-8"))
         self.assertEqual(architecture_skill.read_bytes(), cli.bundled_skills()["collaborative-architecture-reasoning"]["SKILL.md"])
@@ -123,6 +131,7 @@ class IntegrationTest(unittest.TestCase):
         self.assertEqual((skills / "ui-verification/SKILL.md").read_text(encoding="utf-8"), "user version\n")
         for name in cli.ROLE_NAMES:
             installed_role = (second / ".opencode/agents" / f"{name}.md").read_text(encoding="utf-8")
+            self.assertIn("ui-workflow", installed_role)
             if name != "implementer":
                 self.assertIn("permission:", installed_role)
             self.assertNotIn("bash: ask", installed_role)

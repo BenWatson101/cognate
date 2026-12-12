@@ -12,7 +12,7 @@ implementation limitations do not automatically become design requirements.
 Retrieve memory for rationale, preferences and constraints, but put critical
 constraints directly into the design documents so the version stands alone.
 
-Declare a visual direction in design.md: palette, typography roles using local or
+Declare a visual direction (in existing design notes if useful): palette, typography roles using local or
 system fonts, spacing rhythm, layout, density, component character, motion,
 one signature element and deliberate restraint. Match these choices to content
 priority and use conditions. Do not start by decorating a generic dashboard.
@@ -29,8 +29,6 @@ pagination, exceptional values and ambiguous terminology reveal data requirement
 Avoid lorem ipsum and meaningless placeholder metrics.
 
 Iterate in the workspace. Validate and exercise intended flows, responsive layouts
-and keyboard behavior. A static pass cannot establish interaction quality. Compare
-the mock with readable design documents and make limitations visible in both.
+and keyboard behavior. A static pass cannot establish interaction quality. Compare the result with the agreed direction and make limitations visible.
 Capture capability and data implications without forcing every control into an
-HTTP route. For artifact lifecycle and rationale links, use the
-project's `.cognate/ux-store/QUICKSTART.md`, if that optional service is installed.
+HTTP route. Record decisions in existing project documentation only when useful.

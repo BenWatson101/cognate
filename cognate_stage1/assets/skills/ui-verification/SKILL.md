@@ -42,7 +42,40 @@ invocation. Do not kill unrelated browser processes or servers.
 Exercise the affected screen in a real browser through Playwright CLI. Check the main user
 flow, a narrow viewport, keyboard interaction, and visible loading, empty, and
 error states where those states are part of the change. Inspect console errors
-and the page snapshot; use screenshots when visual appearance matters.
+and the page snapshot.
+
+## Visual critique of the rendered UI
+
+For new screens, layout/style changes, redesigns and visually meaningful
+interaction changes, capture actual Playwright screenshots at the relevant
+desktop and narrow viewport sizes. For purely behavioral fixes, capture the
+affected state when visual evidence is useful rather than running a full
+design review. Use the wrapper for screenshot and viewport commands as well.
+Read the official skill for exact command syntax; do not bypass the wrapper.
+
+Open and inspect the resulting image using an available image-capable tool.
+A screenshot path, DOM snapshot, or successful command alone is not visual
+inspection. If your tools or model cannot view images, explicitly mark visual
+critique unverified and report the screenshot path for human review. Never
+claim to have seen an image you could not inspect.
+
+Critique the actual render against the brief and existing design system:
+- hierarchy and primary task: is the first useful action obvious?
+- typography, alignment, spacing, density and contrast;
+- responsive overflow, wrapping, clipping, awkward gaps and visual balance;
+- realistic long/empty/error content and meaningful interactive states;
+- unnecessary decoration or repetitive generic layouts that obscure the task.
+
+Distinguish subjective preferences from demonstrated usability defects.
+Prioritize the most consequential in-scope problems; make a bounded correction
+pass, recapture affected views, and compare. Do not redesign unrelated screens
+or invent behavior. If additional issues need architecture or wider scope,
+report them instead of changing them.
+
+Include inspected screenshot paths, viewport/state, actual findings and fixes
+(or an explicit reason for no changes) in the completion report. A screenshot
+is not proof of accessibility or interaction behavior; run those checks
+separately. Avoid committing screenshots unless the project asks for them.
 
 Fix problems found, then repeat the affected checks. Report the commands and
 flows you tested, the result, and any specific check that could not run. A
