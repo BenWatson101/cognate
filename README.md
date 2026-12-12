@@ -84,8 +84,12 @@ next implementable slice without taking ownership away from the user.
 `init`
 invokes the official `@playwright/cli` package in
 an isolated temporary workspace, installs its current `.agents` skill, and
-verifies that its selected browser opens. It copies the official skill and
-browser configuration into the repository. The CLI is installed with npm
+explicitly provisions managed Chromium, and verifies opening, snapshotting,
+and closing a named browser session. It copies the official skill and browser
+configuration into the repository. Cognate's wrapper isolates subprocess
+handles and waits for the short-lived CLI invocation rather than daemon output
+EOF, working around the Windows OpenCode 1.x shell hang. The browser remains
+available between calls. No Playwright APIs are reimplemented. The CLI is installed with npm
 globally when absent; it must remain on `PATH` when OpenCode runs. Cognate
 does not generate `opencode.json` or `opencode.jsonc`. Role files retain
 role-specific edit limits where specified and the Architecture Partner and Vibe
@@ -101,6 +105,30 @@ affected flow, check a narrow viewport and keyboard operation, and report
 the checks. Architecture Partner and Vibe Coder include this requirement in
 UI implementation handoffs. OpenCode discovers the skills on demand from
 `.agents/skills/` for every project-local role.
+
+From an initialized repository root, use the wrapper for every agent browser
+command (the official command arguments follow `--`):
+
+```powershell
+python .cognate/cognate.py playwright -- -s=cognate-diagnostic open about:blank
+python .cognate/cognate.py playwright -- -s=cognate-diagnostic goto https://example.com
+python .cognate/cognate.py playwright -- -s=cognate-diagnostic snapshot
+python .cognate/cognate.py playwright -- -s=cognate-diagnostic close
+```
+
+The wrapper defaults to managed Chromium for open unless a browser or config
+is explicitly supplied. It preserves CLI output and exit status, with a
+60-second command timeout (exit 124; the named session may survive). Use
+`playwright --timeout 120 -- ...` for longer operations. The outer OpenCode
+shell timeout must exceed the wrapper timeout. Do not retry blindly after a
+timeout: inspect the named session first. This is a compatibility workaround,
+not a verified upstream fix. Run the four-command test in OpenCode on Windows
+to confirm it resolves the hang. To upgrade an existing global Playwright CLI,
+run `npm install -g @playwright/cli@latest` and re-run Cognate init; merge new
+official skill files manually if necessary. This does not auto-upgrade npm.
+For existing Cognate projects, rebuild and re-init the archive, then manually
+merge the revised `ui-verification/SKILL.md` into the project snapshot. Existing
+skill snapshots and browser configs are never overwritten automatically.
 
 To change the library, add, edit, or remove a directory under
 `cognate_stage1/assets/skills/`. Each skill needs `SKILL.md` with a valid
