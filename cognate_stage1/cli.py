@@ -183,7 +183,14 @@ def provision_playwright(staging: Path) -> dict:
         playwright_command(*executable, f"-s={session}", "open", "about:blank",
                            "--browser=chromium", cwd=staging, timeout=60)
         playwright_command(*executable, f"-s={session}", "snapshot", cwd=staging, timeout=30)
-    finally:
+    except (CognateError, OSError):
+        # Keep the original launch/snapshot failure even if cleanup also fails.
+        try:
+            playwright_command(*executable, f"-s={session}", "close", cwd=staging, timeout=30)
+        except (CognateError, OSError) as cleanup:
+            print(f"Playwright setup cleanup failed: {cleanup}", file=sys.stderr)
+        raise
+    else:
         playwright_command(*executable, f"-s={session}", "close", cwd=staging, timeout=30)
     return {"version": cli_version, "skill": resource_tree(skill_path),
             "config": config_path.read_bytes()}
@@ -1198,6 +1205,11 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_argument("playwright_args", nargs=argparse.REMAINDER, help="-- followed by Playwright CLI arguments")
     args = parser.parse_args(argv)
     if args.command == "playwright":
+        # Browser snapshots and page text may contain arbitrary Unicode even
+        # when the Windows agent shell uses a legacy code page.
+        for stream in (sys.stdout, sys.stderr):
+            if hasattr(stream, "reconfigure"):
+                stream.reconfigure(encoding="utf-8", errors="replace")
         try:
             forwarded = args.playwright_args
             if forwarded and forwarded[0] == "--":
