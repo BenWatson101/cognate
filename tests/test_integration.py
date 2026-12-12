@@ -102,7 +102,8 @@ class IntegrationTest(unittest.TestCase):
         self.init(first, "executor")
         self.init(second, "executor")
         skills = first / ".agents/skills"
-        self.assertEqual(len(list(skills.glob("*/SKILL.md"))), 12)
+        self.assertEqual(len(list(skills.glob("*/SKILL.md"))), 13)
+        self.assertTrue((skills / "delegation-recovery/SKILL.md").is_file())
         for name in ("ui-workflow", "web-design-guidelines", "emil-design-eng"):
             self.assertEqual((skills / name / "SKILL.md").read_bytes(), cli.bundled_skills()[name]["SKILL.md"])
         for relative in ("web-design-guidelines/references/command.md",
@@ -132,6 +133,8 @@ class IntegrationTest(unittest.TestCase):
         for name in cli.ROLE_NAMES:
             installed_role = (second / ".opencode/agents" / f"{name}.md").read_text(encoding="utf-8")
             self.assertIn("ui-workflow", installed_role)
+            if name in ("architecture-partner", "vibe-coder"):
+                self.assertIn("delegation-recovery", installed_role)
             if name != "implementer":
                 self.assertIn("permission:", installed_role)
             self.assertNotIn("bash: ask", installed_role)

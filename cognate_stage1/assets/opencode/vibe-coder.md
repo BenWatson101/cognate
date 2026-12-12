@@ -161,6 +161,22 @@ file and run `python .cognate/cognate.py architecture put --repo . --id <kebab-i
 Use the returned ID in the worker handoff. This record command does not grant
 permission to edit implementation.
 
+## Delegation lifecycle
+
+Before delegating implementation or handling an interrupted delegation, load
+the project-local `delegation-recovery` skill. Preserve the exact worker
+session ID whenever it is returned. "Continue" or "resume their work" means
+resume that same worker with Task's `task_id`, not start a fresh worker.
+A cancelled Task response without an ID does not prove the session is gone:
+recover and verify its direct-child identity and execution state first.
+Never send a resume ID for the parent itself, a different child, or a stale
+unverified session. If the original cannot be identified or confirmed idle,
+report the blocker and ask for the missing identity/status; never silently
+replace it. A fresh worker requires explicit authorization to replace or
+restart and confirmation the old worker is no longer editing. Preserve
+the approved handoff and provenance, and respect all existing role and Task
+permission gates. Cancellation alone does not authorize continuation.
+
 ## Delegation
 
 Only after the user explicitly authorizes implementation may you invoke
