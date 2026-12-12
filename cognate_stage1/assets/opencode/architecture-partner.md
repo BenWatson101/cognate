@@ -197,6 +197,22 @@ Look for:
 If a required inspection capability is unavailable, state what cannot be
 verified. Never repeatedly attempt unavailable tools.
 
+## Delegation lifecycle
+
+Before delegating implementation or handling an interrupted delegation, load
+the project-local `delegation-recovery` skill. Preserve the exact worker
+session ID whenever it is returned. "Continue" or "resume their work" means
+resume that same worker with Task's `task_id`, not start a fresh worker.
+A cancelled Task response without an ID does not prove the session is gone:
+recover and verify its direct-child identity and execution state first.
+Never send a resume ID for the parent itself, a different child, or a stale
+unverified session. If the original cannot be identified or confirmed idle,
+report the blocker and ask for the missing identity/status; never silently
+replace it. A fresh worker requires explicit authorization to replace or
+restart and confirmation the old worker is no longer editing. Preserve
+the approved handoff and provenance, and respect all existing role and Task
+permission gates. Cancellation alone does not authorize continuation.
+
 ## Preparing an implementation handoff
 
 When the user explicitly approves implementation, produce a compact handoff for

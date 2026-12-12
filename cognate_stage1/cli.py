@@ -29,6 +29,7 @@ from urllib.request import Request, urlopen
 from urllib.parse import urlsplit, urlunsplit
 from . import provenance as contribution_store
 from . import playwright_runner
+from . import session_recovery
 
 
 ROUTE = "platforms.webhook.extra.routes.cognate-commit-review"
@@ -1200,6 +1201,13 @@ def main(argv: list[str] | None = None) -> int:
     put.add_argument("--repo", default=".")
     put.add_argument("--id", required=True)
     put.add_argument("--file", required=True)
+    sub = subs.add_parser("session", help="read-only OpenCode child session discovery")
+    session_sub = sub.add_subparsers(dest="session_command", required=True)
+    children = session_sub.add_parser("children")
+    children.add_argument("--parent", required=True, help="verified current parent session ID")
+    children.add_argument("--repo", default=".", help="exact OpenCode project directory")
+    children.add_argument("--db", help="explicit OpenCode database path, if not the default")
+    children.add_argument("--server", help="known active local OpenCode v1 server URL (optional)")
     sub = subs.add_parser("playwright", help="run the official Playwright CLI with isolated process handles")
     sub.add_argument("--timeout", type=int, default=playwright_runner.DEFAULT_TIMEOUT,
                      help="command timeout in seconds (default: %(default)s)")
@@ -1219,7 +1227,7 @@ def main(argv: list[str] | None = None) -> int:
         except (OSError, ValueError) as exc:
             print(str(exc), file=sys.stderr)
             return 1
-    dispatch = {"install": install_global, "init": init_repo, "review-trigger": review_trigger,
+    dispatch = {"session": session_recovery.children_command, "install": install_global, "init": init_repo, "review-trigger": review_trigger,
                 "watch-interview": watch_interview,
                 "session-id": session_id,
                 "retry": retry_repo, "doctor": doctor, "intent-dump": intent_dump,

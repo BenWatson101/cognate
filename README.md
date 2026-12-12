@@ -169,6 +169,44 @@ disabling its interview. The older global route and agent files remain in
 place until Cognate is removed with `uninstall-global`; the new `install`
 command does not silently change the default Hermes profile.
 
+## Delegated agent lifecycle
+
+Architecture Partner and Vibe Coder load `delegation-recovery` before
+delegating or recovering workers. Say "delegate/start" for a newly authorized
+worker, "interrupt/pause" to stop without losing history, "resume the original
+worker" (or "continue their work") to reuse its session, "replace the worker"
+for an explicitly authorized fresh session retaining existing files, "restart
+the task" to reconsider with a fresh worker, or "cancel/abandon" to stop and
+not resume. None of these words bypasses existing permission gates or authorizes
+deleting sessions, rolling back files or killing unrelated processes.
+
+If Task cancellation hides the child ID, use OpenCode's native child UI or:
+
+```powershell
+python .cognate/cognate.py session children --parent ses_PARENT
+```
+
+Run from the exact project directory with the verified current parent ID.
+The read-only helper supports the OpenCode v1.18.35 session schema; it returns
+direct child metadata only, never messages or live status from SQLite.
+Use `--db <verified-path>` for a nondefault database, or
+`--server http://127.0.0.1:PORT` for the known active local v1 server.
+The API source can report busy/retry/idle/not-listed; verify the active
+server/workspace and activity in the live UI before resuming if uncertain.
+Never assume a missing status entry proves idle on a different server.
+
+Recovery validates direct-child identity and requires a stopped worker before
+resuming using native Task's task_id. Missing/stale/ambiguous IDs do not
+authorize replacement. OpenCode may create a fresh session when a stale ID
+is supplied, so verify the returned ID as well. This is a prompt-driven
+guardrail and read-only discovery utility, not atomic session enforcement
+or a patch to OpenCode. Interrupt with OpenCode's native controls.
+
+After updating an existing project, re-init the archive and manually merge
+the Architecture Partner and Vibe Coder role snapshots to enable the new
+policy; the new skill is installed if absent. Preserve custom model/provider
+settings.
+
 ## AI provenance workflow
 
 The Implementer and Implementer Worker record their own AI contribution after
