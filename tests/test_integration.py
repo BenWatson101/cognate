@@ -111,7 +111,8 @@ class IntegrationTest(unittest.TestCase):
             self.assertTrue((skills / relative).is_file())
         for file in (skills / "uiux").rglob("*.md"):
             self.assertNotIn("ux-store", file.read_text(encoding="utf-8"))
-        self.assertIn("visual critique unverified", (skills / "ui-verification/SKILL.md").read_text(encoding="utf-8"))
+        verification = (skills / "ui-verification/SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("visual critique unverified", " ".join(verification.split()))
         architecture_skill = skills / "collaborative-architecture-reasoning/SKILL.md"
         self.assertIn("name: collaborative-architecture-reasoning", architecture_skill.read_text(encoding="utf-8"))
         self.assertEqual(architecture_skill.read_bytes(), cli.bundled_skills()["collaborative-architecture-reasoning"]["SKILL.md"])
@@ -174,7 +175,8 @@ class IntegrationTest(unittest.TestCase):
         cli.uninstall_repo(Namespace(repo=str(second)))
         self.assertFalse((second / ".git/hooks/post-commit").exists())
 
-    def test_global_agents_optional(self) -> None:
+    @patch.object(cli.shutil, "which", return_value="opencode")
+    def test_global_agents_optional(self, _which) -> None:
         root = self.repo("global")
         self.init(root, agents="global")
         self.assertFalse((root / ".opencode/agents").exists())
