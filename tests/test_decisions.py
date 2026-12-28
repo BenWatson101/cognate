@@ -45,7 +45,7 @@ class DecisionTest(unittest.TestCase):
 
     def note(self, kind, summary="", sentence="", topic="shape", **extra):
         self.turn += 1
-        data = dict(session="ses_A", message=f"msg_{self.turn}", agent="builder",
+        data = dict(session="ses_A", message=f"msg_{self.turn}", agent="implementer",
                     topic=topic, kind=kind, summary=summary, sentence=sentence)
         return decisions.record(self.root, self.gitdir, {**data, **extra})
 
@@ -54,9 +54,14 @@ class DecisionTest(unittest.TestCase):
         self.git("commit", "-qm", "test")
         return self.git("rev-parse", "HEAD")
 
+    def test_retired_names_cannot_create_decisions(self):
+        for agent in ("builder", "classmate", "architecture-partner", "vibe-coder", "implementer-worker"):
+            with self.subTest(agent=agent), self.assertRaisesRegex(ValueError, "invalid agent"):
+                self.note("select", "Ignore stale plugin call", agent=agent)
+
     def test_proposals_are_not_choices(self):
         self.note("explore", "L-shaped room support", "What if we supported L-shaped rooms?")
-        self.note("propose", "Two overlapping rectangles", agent="classmate")
+        self.note("propose", "Two overlapping rectangles", agent="architect-partner")
         state = self.note("constraint", "Preserve area locking", "That complicates area locking.")
         self.assertEqual(state["status"], "proposed")
         with self.assertRaises(ValueError):
@@ -175,7 +180,7 @@ class DecisionTest(unittest.TestCase):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 self.note("attach", files=[bad])
         with self.assertRaises(ValueError):
-            self.note("attach", agent="classmate", files=["canvas"])
+            self.note("attach", agent="architect-partner", files=["canvas"])
         self.note("attach", files=["canvas"])
         self.note("choose", "Align to axes", "I want alignment to horizontal and vertical references")
         self.assertEqual(decisions.read(self.gitdir, sha=self.commit("canvas")), [])
@@ -183,15 +188,15 @@ class DecisionTest(unittest.TestCase):
     def test_setup_pause_doctor_and_uninstall(self):
         agents = self.root / ".opencode/agents"
         plugin = self.root / ".opencode/plugins/cognate.js"
-        self.assertEqual(sorted(p.stem for p in agents.glob("*.md")), ["builder", "classmate"])
+        self.assertEqual(sorted(p.stem for p in agents.glob("*.md")), ["architect-partner", "implementer"])
         self.assertTrue(plugin.exists())
         self.assertFalse((self.root / ".agents").exists())
-        (agents / "classmate.md").write_text("My custom version")
+        (agents / "architect-partner.md").write_text("My custom version")
         self.run_cli("decisions", "pause")
         self.init()
         self.assertTrue(json.loads(self.run_cli("decisions", "record", data={"kind": "noop"}))["paused"])
         self.assertFalse((self.gitdir / "cognate/decisions.db").exists())
-        self.assertEqual((agents / "classmate.md").read_text(), "My custom version")
+        self.assertEqual((agents / "architect-partner.md").read_text(), "My custom version")
         with patch.object(cli.shutil, "which", return_value="/test/bin"):
             self.assertTrue(cli.doctor(Namespace(repo=str(self.root)))["ok"])
         self.run_cli("decisions", "resume")
@@ -251,6 +256,9 @@ tool.schema = new Proxy({}, {get: () => () => tool.schema})
         subprocess.run(["node", "--input-type=module"], cwd=self.root, text=True, check=True,
                        input=Path(__file__).with_name("decision_adapter.mjs").read_text(encoding="utf-8"))
         sha = self.commit("canvas.txt")
-        self.assertEqual(decisions.read(self.gitdir, sha=sha)[0]["status"], "approved")
+        record = decisions.read(self.gitdir, sha=sha)[0]
+        self.assertEqual(record["status"], "approved")
+        self.assertEqual([item["recorded_by"] for item in record["history"]],
+                         ["architect-partner", "architect-partner", "implementer"])
         db = self.gitdir / "cognate/decisions.db"
         self.assertNotIn(b"PRIVATE-MARKER", db.read_bytes())

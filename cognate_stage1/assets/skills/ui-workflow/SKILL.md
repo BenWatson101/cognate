@@ -35,12 +35,11 @@ need a UI smoke check without requiring aesthetic design.
 
 ## Role boundaries
 
-Architecture Partner and Vibe Coder use planning/review specialists when
-relevant and communicate selected skills, protected contracts and verification
-requirements in approved worker handoffs. Implementer and Implementer Worker
-load implementation specialists before UI edits and verify before completion.
-All roles retain their existing ownership, edit restrictions and authorization
-requirements. Visual details within an approved scope are ordinary reversible
+Architect Partner uses planning and review guidance to identify protected
+contracts and verification needs. Implementer loads relevant implementation
+skills before UI edits and verifies the result directly. Both roles retain
+their existing ownership, edit restrictions and authorization requirements.
+Visual details within an approved scope are ordinary reversible
 implementation choices (spacing, typography, color, motion, component styling).
 Do not silently change product flows, shared state, public APIs, data semantics,
 permissions, persistence, failure guarantees or architecture. Escalate those

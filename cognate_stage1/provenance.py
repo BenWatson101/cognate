@@ -48,20 +48,12 @@ def file_blob_oid(root: Path, name: str) -> str | None:
 
 
 def add_contribution(root: Path, gitdir: Path, *, owner: str, role: str,
-                     parent_role: str | None, decision: str | None,
+                     decision: str | None,
                      intent: str, files: list[str], record_id: str | None = None) -> dict:
     if owner not in ("human", "shared", "ai"):
         raise ValueError("architecture owner must be human, shared, or ai")
-    if role not in ("implementer", "implementer-worker"):
-        raise ValueError("role must be implementer or implementer-worker")
-    if role == "implementer-worker" and parent_role not in ("architecture-partner", "vibe-coder"):
-        raise ValueError("implementer-worker requires a parent role")
-    if role == "implementer" and parent_role:
-        raise ValueError("direct implementer cannot have a parent role")
-    if parent_role == "architecture-partner" and owner != "human":
-        raise ValueError("Architecture Partner work must be human-owned")
-    if parent_role == "vibe-coder" and (owner != "ai" or not decision):
-        raise ValueError("Vibe Coder work needs AI ownership and an architecture decision")
+    if role != "implementer":
+        raise ValueError("only implementer can record a contribution")
     if not intent.strip():
         raise ValueError("contribution intent is required")
     paths = safe_files(root, files)
@@ -75,7 +67,7 @@ def add_contribution(root: Path, gitdir: Path, *, owner: str, role: str,
         raise ValueError("invalid pending contribution ID")
     record_id = record_id or uuid.uuid4().hex
     record = {"id": record_id, "implementation_author": "ai",
-              "architecture_owner": owner, "role": role, "parent_role": parent_role,
+              "architecture_owner": owner, "role": role, "parent_role": None,
               "architecture_decision": decision, "base_sha": base_sha,
               "intent": intent.strip(), "files": paths,
               "file_blob_oid": {name: file_blob_oid(root, name) for name in paths},

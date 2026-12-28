@@ -81,7 +81,6 @@ Fix problems found, then repeat the affected checks. Report the commands and
 flows you tested, the result, and any specific check that could not run. A
 static file read or a build passing alone does not establish UI behavior.
 
-This skill applies to Architecture Partner and Vibe Coder handoffs as a
-verification requirement for their worker, and directly to Implementer and
-Implementer Worker when they edit UI. Keep the implementation scope within the
-user's authorized work.
+Architect Partner can identify verification needs during planning. Implementer
+runs the checks directly for approved UI changes. Keep the implementation scope
+within the user's authorization.

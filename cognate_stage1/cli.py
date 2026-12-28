@@ -29,14 +29,13 @@ from urllib.request import Request, urlopen
 from urllib.parse import urlsplit, urlunsplit
 from . import provenance as contribution_store
 from . import decisions
+from .agents import ROLE_NAMES, carry_model, previous_snapshots
 from . import playwright_runner
 from . import session_recovery
 
 
 ROUTE = "platforms.webhook.extra.routes.cognate-commit-review"
 MARK = "# cognate-stage1"
-ROLE_NAMES = ("architecture-partner", "vibe-coder", "implementer", "implementer-worker")
-PAIR = ("classmate", "builder")
 SKILL_NAME = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 
 
@@ -450,21 +449,48 @@ def install_global(_: argparse.Namespace) -> dict:
             "agents": "selected at init", "hermes": "selected at init"}
 
 
-def install_agents(root: Path, choice: str, roles=ROLE_NAMES) -> dict:
+def install_agents(root: Path, choice: str, gitdir: Path) -> dict:
+    result = {"mode": choice, "created": [], "preserved": [], "archived": []}
     if choice == "none":
-        return {"mode": choice, "created": [], "preserved": []}
+        return result
     if choice == "global" and not shutil.which("opencode"):
         raise CognateError("OpenCode is missing from PATH for global agent installation")
-    destination = root / ".opencode/agents" if choice == "local" else opencode_agents()
-    created, preserved = [], []
-    for role in roles:
-        path = destination / f"{role}.md"
-        if path.exists():
-            preserved.append(str(path))
+    directory = root / ".opencode/agents" if choice == "local" else opencode_agents()
+    archive = (gitdir / "cognate" if choice == "local" else state_home()) / "retired-agents"
+    if directory.is_symlink() or (choice == "local" and directory.parent.is_symlink()):
+        raise CognateError(f"refusing to migrate through a linked agent directory: {directory}")
+    for role in ROLE_NAMES:
+        path = directory / f"{role}.md"
+        if path.is_symlink() or (path.exists() and not path.is_file()):
+            raise CognateError(f"agent file conflict: {path}")
+
+    # Save every recognized predecessor outside OpenCode discovery before
+    # replacing the colliding implementer or retiring any other prompt.
+    previous = previous_snapshots(directory)
+    for role, data in previous.items():
+        backup = archive / digest(data) / f"{role}.md"
+        if backup.exists():
+            if backup.read_bytes() != data:
+                raise CognateError(f"agent backup conflict: {backup}")
         else:
-            atomic_bytes(path, asset(f"opencode/{role}.md"))
-            created.append(str(path))
-    return {"mode": choice, "created": created, "preserved": preserved}
+            atomic_bytes(backup, data)
+        result["archived"].append(str(backup))
+    for role in ROLE_NAMES:
+        path = directory / f"{role}.md"
+        if path.exists() and role not in previous:
+            result["preserved"].append(str(path))
+            continue
+        if role in previous and path.read_bytes() != previous[role]:
+            raise CognateError(f"agent changed during migration: {path}")
+        atomic_bytes(path, carry_model(role, asset(f"opencode/{role}.md"), previous))
+        result["created"].append(str(path))
+    for role, data in previous.items():
+        if role not in ROLE_NAMES:
+            path = directory / f"{role}.md"
+            if path.read_bytes() != data:
+                raise CognateError(f"agent changed during migration: {path}")
+            path.unlink()
+    return result
 
 
 def install_profile(profile: str) -> dict:
@@ -575,16 +601,16 @@ def init_repo(args: argparse.Namespace) -> dict:
     settings = read_json(settings_path) if settings_path.exists() else {}
     prior_path = gitdir / "cognate/install.json"
     prior = read_json(prior_path) if prior_path.exists() else {}
-    paired = getattr(args, "decisions", False) or settings.get("decisions", False)
+    capture = getattr(args, "decisions", False) or settings.get("decisions", False)
     interactive = sys.stdin.isatty() and not getattr(args, "non_interactive", False)
     if (prior.get("hook_hash") and not settings and not interactive and
             getattr(args, "hermes_profile", None) is None and
             getattr(args, "interviews", None) is None):
         raise CognateError("legacy repository needs a Hermes choice: re-run init with --hermes-profile NAME --interviews, or --no-interviews")
     agent_mode = getattr(args, "agents", None) or settings.get("agents")
-    if paired and agent_mode not in (None, "local"):
-        raise CognateError("the decision workflow uses project-local agents; pass --agents local")
-    if not agent_mode and interactive and not paired:
+    if capture and agent_mode == "none":
+        raise CognateError("decision capture requires --agents local or --agents global")
+    if not agent_mode and interactive and not capture:
         answer = input("OpenCode agents [local/global/none] (local): ").strip().lower()
         agent_mode = answer or "local"
     agent_mode = agent_mode or "local"
@@ -594,7 +620,7 @@ def init_repo(args: argparse.Namespace) -> dict:
     profile = getattr(args, "hermes_profile", None)
     if profile is None:
         profile = settings.get("hermes_profile")
-    if profile is None and interactive and not paired:
+    if profile is None and interactive and not capture:
         print("Hermes profiles: " + (", ".join(profiles) if profiles else "none available"))
         profile = input("Interview profile (blank disables interviews): ").strip() or None
     if profile and profile not in profiles:
@@ -608,17 +634,17 @@ def init_repo(args: argparse.Namespace) -> dict:
         raise CognateError("interviews require --hermes-profile (or select one interactively)")
     requested_provenance = getattr(args, "provenance", None)
     provenance = requested_provenance if requested_provenance is not None else settings.get("provenance", True)
-    if interactive and not paired and requested_provenance is None and "provenance" not in settings:
+    if interactive and not capture and requested_provenance is None and "provenance" not in settings:
         provenance = input("Enable AI provenance tracking? [Y/n]: ").strip().lower() not in ("n", "no")
     if not provenance and (agent_mode != "none" or
                            any((root / ".opencode/agents" / f"{role}.md").exists() for role in ROLE_NAMES) or
                            any((opencode_agents() / f"{role}.md").exists() for role in ROLE_NAMES)):
         raise CognateError("AI provenance cannot be disabled while Cognate code-writing agents are available")
     hookspath = subprocess.run(["git", "config", "--get", "core.hooksPath"], cwd=root, capture_output=True, text=True)
-    needs_hook = interviews or paired
+    needs_hook = interviews or capture
     if needs_hook and hookspath.returncode == 0 and hookspath.stdout.strip():
         raise CognateError("core.hooksPath is set; shared or external hook directories need a separate integration plan")
-    if paired and (gitdir / "commondir").exists():
+    if capture and (gitdir / "commondir").exists():
         raise CognateError("shared Git worktree hooks are unsupported; initialize the primary checkout")
     hook = gitdir / "hooks/post-commit"
     backup = gitdir / "hooks/post-commit.cognate-original"
@@ -630,7 +656,7 @@ def init_repo(args: argparse.Namespace) -> dict:
         (root / ".cognate/intent-store/API.md", "repo/intent-store/API.md"),
         (root / ".opencode/command/intent-dump.md", "repo/intent-dump.md"),
     ]
-    if paired:
+    if capture:
         repo_files.append((root / ".opencode/plugins/cognate.js", "opencode/cognate.js"))
     runtime_path = gitdir / "cognate/cognate.pyz"
     runtime_data = runtime_archive()
@@ -650,7 +676,7 @@ def init_repo(args: argparse.Namespace) -> dict:
         raise CognateError(f"installed hook was edited: {hook}")
     if needs_hook and prior.get("original_hook") and not backup.exists():
         raise CognateError(f"original hook missing: {backup}")
-    if not paired:
+    if not capture:
         with tempfile.TemporaryDirectory(prefix="cognate-playwright-") as temporary:
             playwright = provision_playwright(Path(temporary))
         for name in (*bundled_skills(), "playwright-cli"):
@@ -664,8 +690,8 @@ def init_repo(args: argparse.Namespace) -> dict:
     existing = exclude.read_bytes() if exclude.exists() else b""
     old_block = prior.get("exclude_block", "").encode()
     profile_result = install_profile(profile) if interviews else None
-    agent_result = install_agents(root, agent_mode, PAIR if paired else ROLE_NAMES)
-    skill_result = None if paired else install_skill_snapshots(root, playwright)
+    agent_result = install_agents(root, agent_mode, gitdir)
+    skill_result = None if capture else install_skill_snapshots(root, playwright)
     original = backup if backup.exists() else None
     if needs_hook and hook.exists() and not managed_hook:
         backup.parent.mkdir(parents=True, exist_ok=True)
@@ -705,12 +731,12 @@ def init_repo(args: argparse.Namespace) -> dict:
     if old_block and old_block in existing:
         atomic_bytes(exclude, existing.replace(old_block, b"", 1))
     atomic_json(settings_path, {"agents": agent_mode, "hermes_profile": profile,
-                                "decisions": paired, "paused": settings.get("paused", False),
+                                "decisions": capture, "paused": settings.get("paused", False),
                                 "interviews": bool(interviews), "provenance": bool(provenance)})
     atomic_json(manifest_path, {"files": files, "hook_hash": digest(hook_data) if hook_data else prior.get("hook_hash"),
                                 "original_hook": bool(original), "exclude_block": ""})
     return {"initialized": str(root), "hook": str(hook) if needs_hook else None,
-            "decisions": paired, "paused": settings.get("paused", False),
+            "decisions": capture, "paused": settings.get("paused", False),
             "previous_hook_preserved": bool(original), "agents": agent_result,
             "skills": skill_result, "hermes": profile_result, "provenance": bool(provenance)}
 
@@ -951,7 +977,7 @@ def contribution_add(args: argparse.Namespace) -> dict:
     elif args.architecture_owner == "ai":
         raise CognateError("AI-owned architecture requires --decision")
     return contribution_store.add_contribution(root, gitdir, owner=args.architecture_owner,
-                                               role=args.role, parent_role=args.parent_role,
+                                               role=args.role,
                                                decision=args.decision, intent=args.intent,
                                                files=[part.strip() for part in args.files.split(",")],
                                                record_id=getattr(args, "id", None))
@@ -1063,10 +1089,14 @@ def doctor(args: argparse.Namespace) -> dict:
                                 findings.append(f"Hermes gateway unavailable for profile {profile}: {exc}")
             if settings.get("agents") != "none" and not shutil.which("opencode"):
                 findings.append("missing dependency: opencode")
+            if settings.get("agents") in ("local", "global"):
+                agent_dir = root / ".opencode/agents" if settings["agents"] == "local" else opencode_agents()
+                for name in previous_snapshots(agent_dir):
+                    findings.append(f"retired Cognate agent: {name}; re-run init")
+                for role in ROLE_NAMES:
+                    if not (agent_dir / f"{role}.md").is_file():
+                        findings.append(f"missing Cognate role: {role}")
             if settings.get("decisions"):
-                for role in PAIR:
-                    if not (root / ".opencode/agents" / f"{role}.md").is_file():
-                        findings.append(f"missing decision role: {role}")
                 if not (root / ".opencode/plugins/cognate.js").is_file():
                     findings.append("missing decision plugin")
             else:
@@ -1212,7 +1242,7 @@ def main(argv: list[str] | None = None) -> int:
         sub.add_argument("repo", nargs="?", default=".")
         if name == "init":
             sub.add_argument("--decisions", action="store_true",
-                             help="opt into local Classmate, Builder and decision capture without Playwright")
+                             help="enable local decision capture and skip Playwright provisioning")
             sub.add_argument("--agents", choices=("local", "global", "none"))
             sub.add_argument("--hermes-profile")
             interview = sub.add_mutually_exclusive_group()
@@ -1258,8 +1288,7 @@ def main(argv: list[str] | None = None) -> int:
     add = contribution_sub.add_parser("add")
     add.add_argument("--repo", default=".")
     add.add_argument("--architecture-owner", required=True, choices=("human", "shared", "ai"))
-    add.add_argument("--role", required=True, choices=("implementer", "implementer-worker"))
-    add.add_argument("--parent-role", choices=("architecture-partner", "vibe-coder"))
+    add.add_argument("--role", default="implementer", choices=("implementer",))
     add.add_argument("--decision")
     add.add_argument("--intent", required=True)
     add.add_argument("--files", required=True, help="comma-separated repository paths")

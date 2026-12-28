@@ -15,12 +15,13 @@ classifier, background transcript scan or additional API key are needed.
 | “Yeah, let's do that.” | User approves the proposal. The AI remains its author. |
 | “Use a polygon instead.” | Human choice. Previous events remain in the history. |
 | “Figure out the snapping math yourself.” | One delegated choice on the snapping topic. |
-| Builder selects a closed-form solution. | AI choice linked to that delegation. |
-| Builder also picks a category deletion fallback. | AI assumption on a different topic, even if tested and committed. |
+| Implementer selects a closed-form solution. | AI choice linked to that delegation. |
+| Implementer also picks a category deletion fallback. | AI assumption on a different topic, even if tested and committed. |
 
-Classmate can read code and record notes but cannot edit the project or attach
-files. Builder can edit, verify and attach. The Builder prompt requests plan approval.
-Enforce stricter permissions in OpenCode when needed. Both roles use the same tools and active session history.
+`architect-partner` can read code and record notes. Only `implementer` can
+edit, verify and attach files. Its prompt requests plan approval. Both roles
+share the active session history. Enforce stricter permissions in OpenCode
+when needed.
 
 - `cognate_note` records a short paraphrase and optional stated reason. The plugin
   supplies the current session, agent and user message ID. For human signals it
@@ -32,7 +33,7 @@ Enforce stricter permissions in OpenCode when needed. Both roles use the same to
 - `cognate_recall` returns topics for that session. Switching roles keeps context.
   A new session starts with independent topics and no inherited authority.
 - `cognate_attach` binds the active choice to the current Git parent and the
-  working-tree blobs for selected changed files. Builder should call it after
+  working-tree blobs for selected changed files. Implementer should call it after
   final edits and tests, before a commit, even if the user plans to commit by hand.
 
 The model can miss a decision, misread its scope, select the wrong sentence,

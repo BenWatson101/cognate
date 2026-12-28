@@ -30,7 +30,7 @@ export const Cognate = async ({ worktree }) => {
   function turn(ctx) {
     const item = turns.get(ctx.sessionID)
     if (!item || item.agent !== ctx.agent || resolve(ctx.worktree) !== resolve(worktree)) {
-      throw new Error("Cognate needs a current Classmate or Builder turn in this checkout.")
+      throw new Error("Cognate needs a current Architect Partner or Implementer turn in this checkout.")
     }
     return item
   }
@@ -41,7 +41,7 @@ export const Cognate = async ({ worktree }) => {
       const message = output.message
       const agent = message.agent ?? input.agent
       turns.delete(input.sessionID)
-      if (message.role !== "user" || !["classmate", "builder"].includes(agent)) return
+      if (message.role !== "user" || !["architect-partner", "implementer"].includes(agent)) return
       turns.set(input.sessionID, {
         agent, session: input.sessionID, message: message.id,
         sentences: sentences(output.parts),
@@ -78,11 +78,11 @@ export const Cognate = async ({ worktree }) => {
         },
       }),
       cognate_attach: tool({
-        description: "Builder only. After verification, snapshot only changed files that implement this choice. Refresh after further edits and before a commit.",
+        description: "Implementer only. After verification, snapshot only changed files that implement this choice. Refresh after further edits and before a commit.",
         args: { topic, files: tool.schema.array(tool.schema.string()) },
         async execute({ topic, files }, ctx) {
           const { agent, session, message } = turn(ctx)
-          if (agent !== "builder") throw new Error("Only Builder can attach files.")
+          if (agent !== "implementer") throw new Error("Only Implementer can attach files.")
           return run(worktree, ["record"], { agent, session, message, topic, kind: "attach", files })
         },
       }),

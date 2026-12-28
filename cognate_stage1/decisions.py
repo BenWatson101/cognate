@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import sqlite3
 
+from .agents import ROLE_NAMES
 from .provenance import changed_files, committed_blob_oid, file_blob_oid, git, safe_files
 from .session_recovery import require_id
 
@@ -171,7 +172,7 @@ def record(root: Path, gitdir: Path, data: dict) -> dict:
     """The OpenCode adapter supplies agent, session, message and ephemeral evidence."""
     session, topic = require_id(data["session"]), label(data["topic"])
     agent, message = data["agent"], data["message"]
-    if agent not in ("classmate", "builder") or not isinstance(message, str) or not re.fullmatch(
+    if agent not in ROLE_NAMES or not isinstance(message, str) or not re.fullmatch(
             r"msg_[A-Za-z0-9_-]{1,200}", message):
         raise ValueError("invalid agent or message")
     with store(gitdir) as db:
@@ -180,8 +181,8 @@ def record(root: Path, gitdir: Path, data: dict) -> dict:
             "session": session, "topic": topic, "status": "open", "history": [],
             "current": None, "proposals": [], "delegation": None, "understanding": "unknown"}
         if data["kind"] == "attach":
-            if agent != "builder" or state["status"] not in ("assumed", "delegated", "approved", "human-choice"):
-                raise ValueError("only Builder can attach a choice; proposals are still open")
+            if agent != "implementer" or state["status"] not in ("assumed", "delegated", "approved", "human-choice"):
+                raise ValueError("only Implementer can attach a choice; proposals are still open")
             state["snapshot"] = snapshot(root, data["files"])
         else:
             transition(state, data, message, data.get("sentence", ""))

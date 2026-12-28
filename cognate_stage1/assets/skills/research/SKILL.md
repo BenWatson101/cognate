@@ -39,10 +39,9 @@ would change the conclusion. Do not treat a vendor's claim or one anecdote as a
 neutral comparison.
 
 For a design choice, present the viable options and their trade-offs in the
-terms that matter to this project. Research informs architecture ownership; it
-does not transfer it. Architecture Partner leaves consequential choices to the
-user. Vibe Coder may choose within the user's delegated boundary. Implementer
-uses research to resolve facts within its existing implementation scope.
+terms that matter to this project. Architect Partner helps evaluate
+alternatives. Implementer uses research to resolve facts and may choose a
+design only inside the user's explicitly delegated scope.
 
 Respond in conversation by default. If the user requests a durable research
 brief, follow the repository's existing documentation convention and include

@@ -5,7 +5,7 @@ import { Cognate } from "./.opencode/plugins/cognate.js"
 const worktree = process.cwd()
 const plugin = await Cognate({ worktree })
 const sessionID = "ses_adapter"
-const ctx = { sessionID, worktree, agent: "classmate" }
+const ctx = { sessionID, worktree, agent: "architect-partner" }
 const topic = "canvas"
 let number = 0
 async function user(text) {
@@ -28,7 +28,7 @@ await assert.rejects(attach)
 await user("> Let's do that.\n```\nLet's do that.\n```\nYeah, that makes sense.")
 await assert.rejects(note("approve", "Adopt cutouts"), /ambiguous/)
 assert.equal((await recall())[0].status, "proposed")
-ctx.agent = "builder"
+ctx.agent = "implementer"
 await user("PRIVATE-MARKER. Yeah, let's do that.")
 await note("approve", "Adopt cutouts", 2)
 assert.equal((await recall())[0].status, "approved")
@@ -36,6 +36,8 @@ await writeFile("canvas.txt", "cutout")
 await attach()
 await plugin.event({ event: { type: "session.idle", properties: { sessionID } } })
 await assert.rejects(recall)
-ctx.agent = "other"
-await user("Let's do that.")
-await assert.rejects(recall)
+for (const agent of ["classmate", "builder", "architecture-partner", "vibe-coder", "implementer-worker", "other"]) {
+  ctx.agent = agent
+  await user("Let's do that.")
+  await assert.rejects(recall)
+}
