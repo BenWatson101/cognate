@@ -1,11 +1,79 @@
-# Cognate Stage 1
+# Cognate
 
-Cognate packages four OpenCode roles and the existing Hermes commit interview.
-The repository owns its role snapshots and architecture records. This machine
-owns Hermes profile selection, pending contribution claims, and interview
-bookmarks. Cognate does not choose agents or invent architectural rationale.
+Cognate connects an OpenCode conversation to the code that lands in Git.
+Switch between two primary OpenCode agents in one session.
 
-## Install
+| Agent | Responsibility |
+| --- | --- |
+| `architect-partner` | Read code, challenge assumptions and help you develop the design. Cannot edit files, run shell commands or launch workers. |
+| `implementer` | Plan, implement and verify approved changes. Ask before making consequential decisions outside the scope you delegated. |
+
+Both installation modes use these same agents. Standard `init` provisions skills
+and Playwright. Add `--decisions` for local decision capture and a lighter setup
+that skips browser and skill provisioning. Hermes interviews are optional.
+
+## Try the decision workflow
+
+From this checkout, point Cognate at a trusted Git repository. Use a
+disposable project to inspect the generated files first.
+
+```powershell
+py .\cognate.py init C:\path\to\project --decisions --no-interviews --non-interactive
+cd C:\path\to\project
+opencode
+```
+
+Use `python3` on Linux or macOS. Requires Python 3.10+, Git and OpenCode v1
+(adapter targets v1.18.35). The plugin uses the host's `@opencode-ai/plugin`
+package and launches `py -3` on Windows or `python3` elsewhere. It uses the
+model you select in OpenCode. There is no additional model service to configure.
+Restart OpenCode after initialization.
+
+1. Start in `architect-partner`. Try “What if we supported L-shaped rooms?” Pressure-test
+   the idea and make a choice such as “Let's use a rectangle with a cutout.”
+2. Switch to `implementer` in the same session. Delegate only what you want, e.g.
+   “Figure out the snapping math yourself.” Review its plan. Implementer is instructed
+   to stop at consequential questions outside that scope.
+3. After verification, Implementer attaches the changed files to their choices.
+   Review the diff and commit as usual. Inspect the history from the project root.
+
+```powershell
+py .cognate/cognate.py decisions list --markdown
+py .cognate/cognate.py decisions list --commit HEAD --markdown
+py .cognate/cognate.py decisions pause
+py .cognate/cognate.py decisions resume
+```
+
+Omit `--markdown` for JSON. Use `--session ses_...` to filter. Redirect Markdown
+to a file to share it after review. [Decision capture](DECISIONS.md) explains
+what gets saved, what can be missed, and how to try the workflow offline.
+
+## Upgrade an existing project
+
+Run the updated checkout's `init` again for each project. Rebuild with
+`py .\cognate.py install` first if you use the installed archive. Omit
+`--no-interviews` to retain an existing interview setting. Once enabled,
+decision capture remains selected on re-init. Restart OpenCode after upgrading.
+
+The installer recognizes prior Cognate snapshots by filename and prompt
+opening, including the earlier decision preview. It archives them before
+replacing the old `implementer.md` and retiring the other old files. The new
+agents inherit simple model, provider and variant settings when possible.
+Review the backups to recover any other customizations. Existing unrelated
+prompts and customized current agents are preserved. Check `agents.preserved`
+in the output if a customized file already uses one of the new names.
+
+- `--agents local` upgrades only the project directory. Backups live under
+  `.git/cognate/retired-agents/`.
+- `--agents global` upgrades the global agent directory. Backups live in
+  `retired-agents/` under the Cognate state directory. The capture plugin and
+  its data stay project-local. If you used both locations, upgrade each.
+- `--agents none` leaves agent files alone in a standard installation.
+
+The `agents.archived` output lists exact backup paths. Existing decisions and
+commit records retain the role names recorded at the time.
+
+## Standard installation with skills
 
 Requires Python 3.10+ and Git. OpenCode is needed to use the roles; Hermes is
 needed for interviews. Node.js 20+ and npm are required during `init` to
@@ -23,13 +91,14 @@ py $cognate doctor --repo C:\path\to\your-repository
 
 `init` prompts for OpenCode placement (local, global, none), an available
 Hermes profile or disabled interviews, post-commit interviews, and AI
-provenance when run in a terminal. For scripts, supply choices explicitly:
+provenance when run in a terminal. Scripts can pass those choices as flags.
 
 ```powershell
 py $cognate init C:\path\to\repo --agents local --hermes-profile executor --interviews --provenance --non-interactive
 ```
 
-Use `--no-interviews` to initialize without Hermes. You can later run:
+Use `--no-interviews` to initialize without Hermes. Change this later with
+either command below.
 
 ```powershell
 py $cognate configure hermes --repo C:\path\to\repo --profile executor
@@ -49,9 +118,8 @@ queued.
 
 ## Repository layout
 
-- `.opencode/agents/` gets local snapshots of Architecture Partner, Vibe Coder,
-  Implementer, and Implementer Worker by default. Re-running `init` never
-  overwrites an existing role file, including user model/provider edits.
+- `.opencode/agents/` gets `architect-partner.md` and `implementer.md` by default.
+  With capture enabled, `.opencode/plugins/cognate.js` provides the decision tools.
 - `.agents/skills/` gets independent snapshots of the bundled skills, the
   official Playwright CLI skill, and `ui-verification`. Re-running `init` keeps
   each existing skill directory as-is, including user edits. The generated
@@ -67,7 +135,7 @@ queued.
   existed, Cognate saves its exact bytes and mode, runs it, and preserves its
   exit status. The Cognate action never fails a commit when Hermes is missing.
 
-`core.hooksPath` is reported as a conflict when interviews are enabled; Cognate
+`core.hooksPath` is reported as a conflict when interviews or decisions are enabled. Cognate
 does not overwrite a shared hook directory. Existing Cognate Stage 1 intent
 records remain in place on re-init. Its old Git exclude block is removed so
 records can be versioned; pending dumps and the bookmark are copied to
@@ -76,13 +144,13 @@ Git-local storage. The old source files are left for inspection.
 ## Skills and UI verification
 
 The [skill catalog](SKILLS.md) describes each bundled skill, its source and
-known dependencies. The `research` skill is available on demand to all four
-roles and as `/research` in OpenCode; it adds no external service. The Architecture Partner loads
-`collaborative-architecture-reasoning` for substantive architecture discussions:
-it helps discover domain boundaries, challenge assumptions, and converge on the
+known dependencies. The `research` skill is available on demand to both
+roles and as `/research` in OpenCode. Architect Partner loads
+`collaborative-architecture-reasoning` for substantive architecture discussions.
+It helps discover domain boundaries, challenge assumptions, and converge on the
 next implementable slice without taking ownership away from the user.
-`init`
-invokes the official `@playwright/cli` package in
+
+Standard `init` invokes the official `@playwright/cli` package in
 an isolated temporary workspace, installs its current `.agents` skill, and
 explicitly provisions managed Chromium, and verifies opening, snapshotting,
 and closing a named browser session. It copies the official skill and browser
@@ -91,15 +159,11 @@ handles and waits for the short-lived CLI invocation rather than daemon output
 EOF, working around the Windows OpenCode 1.x shell hang. The browser remains
 available between calls. No Playwright APIs are reimplemented. The CLI is installed with npm
 globally when absent; it must remain on `PATH` when OpenCode runs. Cognate
-does not generate `opencode.json` or `opencode.jsonc`. Role files retain
-role-specific edit limits where specified and the Architecture Partner and Vibe
-Coder's worker delegation approval. Implementer inherits OpenCode's edit
-default. Architecture Partner and Vibe Coder both inherit OpenCode's bash
-default so they can inspect the repository and run checks. The roles omit
-`bash: ask` and all wildcard task denials; OpenCode's native defaults apply to
-omitted permissions.
+does not generate `opencode.json` or `opencode.jsonc`. Architect Partner may inspect
+code and use read-only tools. Implementer edits and tests directly. Neither
+role launches a worker.
 
-All four roles automatically load `ui-workflow` for relevant UI work. It
+Both roles use `ui-workflow` for relevant UI work when installed. It
 routes to specialists based on task intent, without loading every skill or
 changing the role's architecture ownership. New visual work uses design
 guidance; component work uses engineering guidance; interaction polish can
@@ -107,21 +171,13 @@ use Emil Kowalski's design-engineering skill; scoped audits use Vercel's pinned
 guidelines. Standalone HTML artifact work can still use `claude-design`.
 Backend-only work does not require UI design skills.
 
-Implementer and Implementer Worker load `ui-verification` and `playwright-cli`
-for runnable UI changes. They exercise affected flows, check narrow viewports
+Implementer loads `ui-verification` and `playwright-cli` for runnable UI
+changes. It should exercise affected flows, check narrow viewports
 and keyboard behavior, and for visually meaningful changes inspect actual
 screenshots, critique the render and recapture after scoped fixes. Screenshot
 inspection must be reported as unverified if the model cannot view images.
-Architecture Partner and Vibe Coder include selected specialists and checks
-in authorized UI implementation handoffs. OpenCode discovers the skills on
-demand from `.agents/skills/` for every project-local role. This is prompt
-routing, not a deterministic enforcement engine.
-
-Existing projects: after rebuilding the archive and re-running init, manually
-merge the updated role snapshots and the existing `uiux`, `ui-verification`,
-and `frontend-ui-engineering` skill files (including `uiux/references/`).
-The three new skill directories are installed if absent. Preserve local
-model/provider settings, skill edits and unrelated files.
+Architect Partner can flag verification needs in the design discussion.
+OpenCode discovers the skills on demand from `.agents/skills/`.
 
 From an initialized repository root, use the wrapper for every agent browser
 command (the official command arguments follow `--`):
@@ -154,33 +210,17 @@ scripts, assets, license and attribution alongside it. Then run
 `python cognate.py install` to rebuild the installed CLI archive. New `init`
 calls receive the updated library. Existing project skill directories are
 snapshots and are never synchronized automatically; copy changes into one
-manually after reviewing its local edits. For existing repositories, re-run the rebuilt archive's `init` with your existing
-configuration choices to install the new skill if absent. Manually merge the
-updated `cognate_stage1/assets/opencode/architecture-partner.md` into your
-selected local or global agent snapshot, preserving model/provider settings and
-custom edits; `init` deliberately does not overwrite it.
-Removing a bundled skill stops
-future installs and does not delete existing project snapshots. Repository
+manually after reviewing its local edits. Removing a bundled skill stops
+future installs and leaves existing project snapshots intact. Repository
 `uninstall` likewise preserves project skills and agent role snapshots.
 
 An older Stage 1 repository with an installed hook needs an explicit Hermes
 choice on its first redesign re-init. Cognate reports this instead of silently
-disabling its interview. The older global route and agent files remain in
-place until Cognate is removed with `uninstall-global`; the new `install`
-command does not silently change the default Hermes profile.
+disabling its interview. Global agent upgrades are separate from Hermes profile selection.
 
-## Delegated agent lifecycle
+## Inspect earlier sessions
 
-Architecture Partner and Vibe Coder load `delegation-recovery` before
-delegating or recovering workers. Say "delegate/start" for a newly authorized
-worker, "interrupt/pause" to stop without losing history, "resume the original
-worker" (or "continue their work") to reuse its session, "replace the worker"
-for an explicitly authorized fresh session retaining existing files, "restart
-the task" to reconsider with a fresh worker, or "cancel/abandon" to stop and
-not resume. None of these words bypasses existing permission gates or authorizes
-deleting sessions, rolling back files or killing unrelated processes.
-
-If Task cancellation hides the child ID, use OpenCode's native child UI or:
+For historical sessions, the read-only helper can still list direct children.
 
 ```powershell
 python .cognate/cognate.py session children --parent ses_PARENT
@@ -195,31 +235,19 @@ The API source can report busy/retry/idle/not-listed; verify the active
 server/workspace and activity in the live UI before resuming if uncertain.
 Never assume a missing status entry proves idle on a different server.
 
-Recovery validates direct-child identity and requires a stopped worker before
-resuming using native Task's task_id. Missing/stale/ambiguous IDs do not
-authorize replacement. OpenCode may create a fresh session when a stale ID
-is supplied, so verify the returned ID as well. This is a prompt-driven
-guardrail and read-only discovery utility, not atomic session enforcement
-or a patch to OpenCode. Interrupt with OpenCode's native controls.
-
-After updating an existing project, re-init the archive and manually merge
-the Architecture Partner and Vibe Coder role snapshots to enable the new
-policy; the new skill is installed if absent. Preserve custom model/provider
-settings.
-
 ## AI provenance workflow
 
-The Implementer and Implementer Worker record their own AI contribution after
-code edits. A direct Implementer example:
+Implementer is the only role that can record new code contributions.
+Use the contribution CLI for a separate, explicit AI provenance claim.
 
 ```powershell
 python .cognate/cognate.py contribution add --architecture-owner human --role implementer --intent "add task filtering" --files "src/tasks.py,tests/test_tasks.py"
 ```
 
 The command returns a pending ID. If the files change, call it again with
-`--id <pending-id>` to refresh the snapshot. For AI-owned architecture, Vibe
-Coder first saves a declared design via `architecture put --id <id> --file
-<design.md>`, then hands the ID to Implementer Worker. A pending contribution
+`--id <pending-id>` to refresh the snapshot. For AI-owned architecture,
+save a declared design via `architecture put --id <id> --file <design.md>`
+and include `--decision <id>` in the contribution claim. A pending contribution
 remains pending until a commit has the same base SHA, covers the claimed file
 set without overlapping claims, and contains those exact Git blob contents.
 Unmatched work is never attributed automatically. Cognate metadata is a
@@ -228,9 +256,9 @@ workflow claim, not cryptographic authorship proof.
 The interview reads the exact commit diff, consumed provenance, any AI design
 record, prior rationale, pending intent dumps, and the review bookmark. It
 asks about human-owned decisions and audits AI-owned design against the
-declared boundary. It writes no rationale until the user answers. Default
-provenance for an unmatched commit is human implementation and human
-architecture.
+declared boundary. It writes no rationale until the user answers. Legacy
+interviews use a human default as a working assumption. With decision capture
+enabled, missing evidence leaves authorship unknown.
 
 ## Operations
 

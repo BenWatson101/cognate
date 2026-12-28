@@ -111,7 +111,8 @@ class IntegrationTest(unittest.TestCase):
             self.assertTrue((skills / relative).is_file())
         for file in (skills / "uiux").rglob("*.md"):
             self.assertNotIn("ux-store", file.read_text(encoding="utf-8"))
-        self.assertIn("visual critique unverified", (skills / "ui-verification/SKILL.md").read_text(encoding="utf-8"))
+        verification = (skills / "ui-verification/SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("visual critique unverified", " ".join(verification.split()))
         architecture_skill = skills / "collaborative-architecture-reasoning/SKILL.md"
         self.assertIn("name: collaborative-architecture-reasoning", architecture_skill.read_text(encoding="utf-8"))
         self.assertEqual(architecture_skill.read_bytes(), cli.bundled_skills()["collaborative-architecture-reasoning"]["SKILL.md"])
@@ -128,21 +129,23 @@ class IntegrationTest(unittest.TestCase):
         role.write_text(role.read_text(encoding="utf-8") + "\nmodel: user-choice\n", encoding="utf-8")
         self.init(first, "executor")
         self.assertIn("model: user-choice", role.read_text(encoding="utf-8"))
-        self.assertIn("collaborative-architecture-reasoning", (second / ".opencode/agents/architecture-partner.md").read_text(encoding="utf-8"))
+        self.assertIn("collaborative-architecture-reasoning", (second / ".opencode/agents/architect-partner.md").read_text(encoding="utf-8"))
         self.assertEqual((skills / "ui-verification/SKILL.md").read_text(encoding="utf-8"), "user version\n")
         for name in cli.ROLE_NAMES:
             installed_role = (second / ".opencode/agents" / f"{name}.md").read_text(encoding="utf-8")
             self.assertIn("ui-workflow", installed_role)
-            if name in ("architecture-partner", "vibe-coder"):
-                self.assertIn("delegation-recovery", installed_role)
-            if name != "implementer":
-                self.assertIn("permission:", installed_role)
-            self.assertNotIn("bash: ask", installed_role)
-            self.assertNotIn('"*": deny', installed_role)
-            self.assertNotIn("task: deny", installed_role)
-        self.assertNotIn("permission:", (second / ".opencode/agents/implementer.md").read_text(encoding="utf-8"))
-        self.assertNotIn("bash:", (second / ".opencode/agents/architecture-partner.md").read_text(encoding="utf-8"))
-        self.assertEqual(len(list((first / ".opencode/agents").glob("*.md"))), 4)
+            self.assertIn("mode: primary", installed_role)
+            self.assertNotIn("implementer-worker", installed_role)
+            if name == "architect-partner":
+                self.assertIn('"*": deny', installed_role)
+                self.assertIn("read: allow", installed_role)
+                self.assertNotIn("cognate_attach: allow", installed_role)
+            else:
+                self.assertIn("task: deny", installed_role)
+                self.assertIn("cognate_attach: allow", installed_role)
+        self.assertEqual({p.stem for p in (first / ".opencode/agents").glob("*.md")},
+                         {"architect-partner", "implementer"})
+        self.assertFalse((first / ".opencode/plugins/cognate.js").exists())
         for root in (first, second):
             (root / "app.txt").write_text("second\n", encoding="utf-8")
             sha = self.commit(root, "feature")
@@ -174,12 +177,25 @@ class IntegrationTest(unittest.TestCase):
         cli.uninstall_repo(Namespace(repo=str(second)))
         self.assertFalse((second / ".git/hooks/post-commit").exists())
 
-    def test_global_agents_optional(self) -> None:
+    @patch.object(cli.shutil, "which", return_value="opencode")
+    def test_global_agents_optional(self, _which) -> None:
         root = self.repo("global")
         self.init(root, agents="global")
         self.assertFalse((root / ".opencode/agents").exists())
-        self.assertEqual(len(list((self.base / "global-agents").glob("*.md"))), 4)
+        self.assertEqual({p.stem for p in (self.base / "global-agents").glob("*.md")},
+                         {"architect-partner", "implementer"})
         self.init(root, agents="global")
+
+    @patch.object(cli.shutil, "which", return_value="opencode")
+    def test_enable_capture_preserves_global_role_placement(self, _which):
+        root = self.repo("global-capture")
+        self.init(root, agents="global")
+        result = cli.init_repo(Namespace(repo=str(root), decisions=True, non_interactive=True))
+        self.assertEqual(result["agents"]["mode"], "global")
+        self.assertEqual(len(result["agents"]["preserved"]), 2)
+        self.assertFalse((root / ".opencode/agents").exists())
+        self.assertTrue((root / ".opencode/plugins/cognate.js").is_file())
+        self.assertTrue(cli.doctor(Namespace(repo=str(root)))["ok"])
 
     def test_skill_conflict_and_missing_node_are_clear(self) -> None:
         root = self.repo("skill-conflict")
@@ -227,7 +243,7 @@ class IntegrationTest(unittest.TestCase):
         cli.architecture_put(Namespace(repo=str(root), id="task-list", file=str(design)))
         (root / "app.txt").write_text("AI change\n", encoding="utf-8")
         pending = cli.contribution_add(Namespace(repo=str(root), architecture_owner="ai",
-            role="implementer-worker", parent_role="vibe-coder", decision="task-list",
+            role="implementer", decision="task-list",
             intent="create task list", files="app.txt"))
         command("git", "add", ".cognate/architecture/records/task-list.md", cwd=root)
         sha = self.commit(root, "AI task list")
@@ -237,7 +253,7 @@ class IntegrationTest(unittest.TestCase):
 
         (root / "app.txt").write_text("recorded version\n", encoding="utf-8")
         unmatched = cli.contribution_add(Namespace(repo=str(root), architecture_owner="human",
-            role="implementer", parent_role=None, decision=None,
+            role="implementer", decision=None,
             intent="user design", files="app.txt"))
         (root / "app.txt").write_text("different committed version\n", encoding="utf-8")
         sha2 = self.commit(root, "changed after recording")
