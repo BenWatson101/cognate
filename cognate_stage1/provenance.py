@@ -44,7 +44,7 @@ def safe_files(root: Path, values: list[str]) -> list[str]:
 def file_blob_oid(root: Path, name: str) -> str | None:
     if not (root / name).is_file():
         return None
-    return git(root, "hash-object", f"--path={name}", name).stdout.decode().strip()
+    return git(root, "hash-object", f"--path={name}", "--", name).stdout.decode().strip()
 
 
 def add_contribution(root: Path, gitdir: Path, *, owner: str, role: str,
@@ -94,8 +94,8 @@ def add_contribution(root: Path, gitdir: Path, *, owner: str, role: str,
 
 def changed_files(root: Path, sha: str) -> list[str]:
     result = git(root, "diff-tree", "--root", "--no-commit-id", "--no-renames",
-                 "--name-only", "-r", sha)
-    return sorted(set(result.stdout.decode(errors="replace").splitlines()))
+                 "--name-only", "-z", "-r", sha)
+    return sorted(set(result.stdout.decode(errors="surrogateescape").split("\0")) - {""})
 
 
 def committed_blob_oid(root: Path, sha: str, name: str) -> str | None:

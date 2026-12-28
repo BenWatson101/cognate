@@ -1,7 +1,7 @@
 """Install and run the small Cognate/OpenCode/Hermes integration.
 
-The post-commit path only queues an exact commit and tries delivery. It never
-generates rationale, associates an intent dump, or changes a review bookmark.
+The post-commit path reconciles exact file claims and optionally queues a
+Hermes interview. It never generates rationale or changes a review bookmark.
 """
 from __future__ import annotations
 
@@ -28,6 +28,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from urllib.parse import urlsplit, urlunsplit
 from . import provenance as contribution_store
+from . import decisions
 from . import playwright_runner
 from . import session_recovery
 
@@ -35,6 +36,7 @@ from . import session_recovery
 ROUTE = "platforms.webhook.extra.routes.cognate-commit-review"
 MARK = "# cognate-stage1"
 ROLE_NAMES = ("architecture-partner", "vibe-coder", "implementer", "implementer-worker")
+PAIR = ("classmate", "builder")
 SKILL_NAME = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 
 
@@ -448,14 +450,14 @@ def install_global(_: argparse.Namespace) -> dict:
             "agents": "selected at init", "hermes": "selected at init"}
 
 
-def install_agents(root: Path, choice: str) -> dict:
+def install_agents(root: Path, choice: str, roles=ROLE_NAMES) -> dict:
     if choice == "none":
         return {"mode": choice, "created": [], "preserved": []}
     if choice == "global" and not shutil.which("opencode"):
         raise CognateError("OpenCode is missing from PATH for global agent installation")
     destination = root / ".opencode/agents" if choice == "local" else opencode_agents()
     created, preserved = [], []
-    for role in ROLE_NAMES:
+    for role in roles:
         path = destination / f"{role}.md"
         if path.exists():
             preserved.append(str(path))
@@ -573,13 +575,16 @@ def init_repo(args: argparse.Namespace) -> dict:
     settings = read_json(settings_path) if settings_path.exists() else {}
     prior_path = gitdir / "cognate/install.json"
     prior = read_json(prior_path) if prior_path.exists() else {}
+    paired = getattr(args, "decisions", False) or settings.get("decisions", False)
     interactive = sys.stdin.isatty() and not getattr(args, "non_interactive", False)
     if (prior.get("hook_hash") and not settings and not interactive and
             getattr(args, "hermes_profile", None) is None and
             getattr(args, "interviews", None) is None):
         raise CognateError("legacy repository needs a Hermes choice: re-run init with --hermes-profile NAME --interviews, or --no-interviews")
     agent_mode = getattr(args, "agents", None) or settings.get("agents")
-    if not agent_mode and interactive:
+    if paired and agent_mode not in (None, "local"):
+        raise CognateError("the decision workflow uses project-local agents; pass --agents local")
+    if not agent_mode and interactive and not paired:
         answer = input("OpenCode agents [local/global/none] (local): ").strip().lower()
         agent_mode = answer or "local"
     agent_mode = agent_mode or "local"
@@ -589,7 +594,7 @@ def init_repo(args: argparse.Namespace) -> dict:
     profile = getattr(args, "hermes_profile", None)
     if profile is None:
         profile = settings.get("hermes_profile")
-    if profile is None and interactive:
+    if profile is None and interactive and not paired:
         print("Hermes profiles: " + (", ".join(profiles) if profiles else "none available"))
         profile = input("Interview profile (blank disables interviews): ").strip() or None
     if profile and profile not in profiles:
@@ -603,15 +608,18 @@ def init_repo(args: argparse.Namespace) -> dict:
         raise CognateError("interviews require --hermes-profile (or select one interactively)")
     requested_provenance = getattr(args, "provenance", None)
     provenance = requested_provenance if requested_provenance is not None else settings.get("provenance", True)
-    if interactive and requested_provenance is None and "provenance" not in settings:
+    if interactive and not paired and requested_provenance is None and "provenance" not in settings:
         provenance = input("Enable AI provenance tracking? [Y/n]: ").strip().lower() not in ("n", "no")
     if not provenance and (agent_mode != "none" or
                            any((root / ".opencode/agents" / f"{role}.md").exists() for role in ROLE_NAMES) or
                            any((opencode_agents() / f"{role}.md").exists() for role in ROLE_NAMES)):
         raise CognateError("AI provenance cannot be disabled while Cognate code-writing agents are available")
     hookspath = subprocess.run(["git", "config", "--get", "core.hooksPath"], cwd=root, capture_output=True, text=True)
-    if interviews and hookspath.returncode == 0 and hookspath.stdout.strip():
+    needs_hook = interviews or paired
+    if needs_hook and hookspath.returncode == 0 and hookspath.stdout.strip():
         raise CognateError("core.hooksPath is set; shared or external hook directories need a separate integration plan")
+    if paired and (gitdir / "commondir").exists():
+        raise CognateError("shared Git worktree hooks are unsupported; initialize the primary checkout")
     hook = gitdir / "hooks/post-commit"
     backup = gitdir / "hooks/post-commit.cognate-original"
     manifest_path = prior_path
@@ -622,37 +630,44 @@ def init_repo(args: argparse.Namespace) -> dict:
         (root / ".cognate/intent-store/API.md", "repo/intent-store/API.md"),
         (root / ".opencode/command/intent-dump.md", "repo/intent-dump.md"),
     ]
+    if paired:
+        repo_files.append((root / ".opencode/plugins/cognate.js", "opencode/cognate.js"))
     runtime_path = gitdir / "cognate/cognate.pyz"
     runtime_data = runtime_archive()
     for path, relative in repo_files:
-        if path.exists() and digest(path.read_bytes()) != digest(asset(relative)):
+        if path.exists() and digest(path.read_bytes()) not in (
+                digest(asset(relative)), prior.get("files", {}).get(str(path))):
             raise CognateError(f"file conflict: {path}")
     if runtime_path.exists() and digest(runtime_path.read_bytes()) not in (
             digest(runtime_data), prior.get("files", {}).get(str(runtime_path))):
         raise CognateError(f"runtime conflict: {runtime_path}")
-    if interviews and backup.exists() and not prior:
+    managed_hook = prior.get("hook_hash")
+    if needs_hook and backup.exists() and not managed_hook:
         raise CognateError(f"hook backup conflict: {backup}")
-    if interviews and hook.exists() and not prior and MARK.encode() in hook.read_bytes():
+    if needs_hook and hook.exists() and not managed_hook and MARK.encode() in hook.read_bytes():
         raise CognateError(f"unmanaged Cognate hook conflict: {hook}")
-    if interviews and hook.exists() and prior.get("hook_hash") and digest(hook.read_bytes()) != prior["hook_hash"]:
+    if needs_hook and hook.exists() and managed_hook and digest(hook.read_bytes()) != managed_hook:
         raise CognateError(f"installed hook was edited: {hook}")
-    with tempfile.TemporaryDirectory(prefix="cognate-playwright-") as temporary:
-        playwright = provision_playwright(Path(temporary))
-    for name in (*bundled_skills(), "playwright-cli"):
-        target = root / ".agents/skills" / name
-        if target.exists() and (not target.is_dir() or not (target / "SKILL.md").is_file()):
-            raise CognateError(f"project skill conflict: {target}")
-    browser_config = root / ".playwright/cli.config.json"
-    if browser_config.exists() and not browser_config.is_file():
-        raise CognateError(f"Playwright configuration conflict: {browser_config}")
+    if needs_hook and prior.get("original_hook") and not backup.exists():
+        raise CognateError(f"original hook missing: {backup}")
+    if not paired:
+        with tempfile.TemporaryDirectory(prefix="cognate-playwright-") as temporary:
+            playwright = provision_playwright(Path(temporary))
+        for name in (*bundled_skills(), "playwright-cli"):
+            target = root / ".agents/skills" / name
+            if target.exists() and (not target.is_dir() or not (target / "SKILL.md").is_file()):
+                raise CognateError(f"project skill conflict: {target}")
+        browser_config = root / ".playwright/cli.config.json"
+        if browser_config.exists() and not browser_config.is_file():
+            raise CognateError(f"Playwright configuration conflict: {browser_config}")
     exclude = gitdir / "info/exclude"
     existing = exclude.read_bytes() if exclude.exists() else b""
     old_block = prior.get("exclude_block", "").encode()
     profile_result = install_profile(profile) if interviews else None
-    agent_result = install_agents(root, agent_mode)
-    skill_result = install_skill_snapshots(root, playwright)
+    agent_result = install_agents(root, agent_mode, PAIR if paired else ROLE_NAMES)
+    skill_result = None if paired else install_skill_snapshots(root, playwright)
     original = backup if backup.exists() else None
-    if interviews and hook.exists() and not prior:
+    if needs_hook and hook.exists() and not managed_hook:
         backup.parent.mkdir(parents=True, exist_ok=True)
         atomic_bytes(backup, hook.read_bytes())
         shutil.copymode(hook, backup)
@@ -661,7 +676,7 @@ def init_repo(args: argparse.Namespace) -> dict:
     for path, relative in repo_files:
         owned_file(path, asset(relative), prior, files)
     owned_file(runtime_path, runtime_data, prior, files)
-    if interviews:
+    if needs_hook:
         hook_data = hook_text(original, runtime_path)
         atomic_bytes(hook, hook_data)
         hook.chmod(0o755)
@@ -690,10 +705,12 @@ def init_repo(args: argparse.Namespace) -> dict:
     if old_block and old_block in existing:
         atomic_bytes(exclude, existing.replace(old_block, b"", 1))
     atomic_json(settings_path, {"agents": agent_mode, "hermes_profile": profile,
+                                "decisions": paired, "paused": settings.get("paused", False),
                                 "interviews": bool(interviews), "provenance": bool(provenance)})
     atomic_json(manifest_path, {"files": files, "hook_hash": digest(hook_data) if hook_data else prior.get("hook_hash"),
                                 "original_hook": bool(original), "exclude_block": ""})
-    return {"initialized": str(root), "hook": str(hook) if interviews else None,
+    return {"initialized": str(root), "hook": str(hook) if needs_hook else None,
+            "decisions": paired, "paused": settings.get("paused", False),
             "previous_hook_preserved": bool(original), "agents": agent_result,
             "skills": skill_result, "hermes": profile_result, "provenance": bool(provenance)}
 
@@ -824,19 +841,52 @@ def desktop_url_handler_available() -> bool:
         return False
 
 
+def decision_command(args: argparse.Namespace) -> dict | str:
+    root, gitdir = repo_info(Path(args.repo).resolve())
+    path = gitdir / "cognate/settings.json"
+    settings = read_json(path) if path.is_file() else {}
+    if not settings.get("decisions"):
+        raise CognateError("decision capture requires init --decisions")
+    if args.action in ("pause", "resume"):
+        settings["paused"] = args.action == "pause"
+        atomic_json(path, settings)
+        return {"paused": settings["paused"]}
+    if args.action == "record":
+        if settings.get("paused"):
+            return {"paused": True}
+        payload = json.loads(sys.stdin.buffer.read(65537).decode("utf-8"))
+        if not isinstance(payload, dict):
+            raise CognateError("expected one JSON event")
+        return decisions.record(root, gitdir, payload)
+    sha = current_sha(root, args.commit) if args.commit else None
+    items = decisions.read(gitdir, args.session, sha)
+    if args.markdown:
+        return decisions.markdown(items, sha)
+    return {"commit": sha, "paused": settings.get("paused", False), "topics": items}
+
+
 def review_trigger(args: argparse.Namespace) -> dict:
     root, gitdir = repo_info(Path(args.repo).resolve())
     sha = current_sha(root, args.ref)
     settings_path = gitdir / "cognate/settings.json"
     settings = read_json(settings_path) if settings_path.exists() else {}
+    result = {"commit": sha}
+    if settings.get("decisions") and not settings.get("paused"):
+        try:
+            result["decisions"] = decisions.reconcile(root, gitdir, sha)
+        except (OSError, ValueError, sqlite3.Error) as exc:
+            # A busy local database must not prevent delivery to Hermes.
+            result["decisions"] = {"error": str(exc)}
     if not settings.get("interviews", bool(settings.get("hermes_profile"))):
-        return {"commit": sha, "delivered": False, "queued": False, "disabled": True}
+        return {**result, "delivered": False, "queued": False, "disabled": True}
     provenance = (contribution_store.reconcile(root, gitdir, sha)
                   if settings.get("provenance", True) else {"matched": [], "disabled": True})
     branch = subprocess.run(["git", "symbolic-ref", "--quiet", "--short", "HEAD"], cwd=root, capture_output=True, text=True).stdout.strip()
     subject = run("git", "show", "-s", "--format=%s", sha, cwd=root)
     event = {"repo": str(root), "commit": sha, "branch": branch, "subject": subject,
              "profile": settings.get("hermes_profile")}
+    if result.get("decisions", {}).get("matched"):
+        event["decision_matches"] = len(result["decisions"]["matched"])
     queue = gitdir / "cognate/queue"
     path = queue / f"{sha}.json"
     if not path.exists():
@@ -845,7 +895,7 @@ def review_trigger(args: argparse.Namespace) -> dict:
     if delivered:
         path.unlink(missing_ok=True)
     watching = start_interview_watcher(root, sha, settings.get("hermes_profile"))
-    return {"commit": sha, "delivered": delivered, "queued": not delivered,
+    return {**result, "delivered": delivered, "queued": not delivered,
             "detail": detail, "desktop_watcher": watching, "provenance": provenance}
 
 
@@ -966,10 +1016,11 @@ def doctor(args: argparse.Namespace) -> dict:
             settings = read_json(settings_path) if settings_path.exists() else {}
             if not settings:
                 findings.append("legacy repository settings missing; re-run init and choose a Hermes profile")
-            if settings.get("interviews"):
+            if settings.get("interviews") or settings.get("decisions"):
                 hook = gitdir / "hooks/post-commit"
                 if not hook.exists() or digest(hook.read_bytes()) != installed.get("hook_hash"):
                     findings.append(f"post-commit hook missing or changed: {hook}")
+            if settings.get("interviews"):
                 profile = settings.get("hermes_profile")
                 if not shutil.which("hermes"):
                     findings.append("missing dependency: hermes")
@@ -1012,16 +1063,23 @@ def doctor(args: argparse.Namespace) -> dict:
                                 findings.append(f"Hermes gateway unavailable for profile {profile}: {exc}")
             if settings.get("agents") != "none" and not shutil.which("opencode"):
                 findings.append("missing dependency: opencode")
-            if not shutil.which("node") or not shutil.which("npm"):
-                findings.append("missing dependency: Node.js 20+ and npm for Playwright CLI")
-            if not shutil.which("playwright-cli"):
-                findings.append("missing dependency: playwright-cli; re-run cognate init")
-            for skill_name in (*bundled_skills(), "playwright-cli"):
-                skill = root / ".agents/skills" / skill_name / "SKILL.md"
-                if not skill.is_file():
-                    findings.append(f"project skill missing: {skill}")
-            if not (root / ".playwright/cli.config.json").is_file():
-                findings.append("Playwright browser configuration missing; re-run cognate init")
+            if settings.get("decisions"):
+                for role in PAIR:
+                    if not (root / ".opencode/agents" / f"{role}.md").is_file():
+                        findings.append(f"missing decision role: {role}")
+                if not (root / ".opencode/plugins/cognate.js").is_file():
+                    findings.append("missing decision plugin")
+            else:
+                if not shutil.which("node") or not shutil.which("npm"):
+                    findings.append("missing dependency: Node.js 20+ and npm for Playwright CLI")
+                if not shutil.which("playwright-cli"):
+                    findings.append("missing dependency: playwright-cli; re-run cognate init")
+                for skill_name in (*bundled_skills(), "playwright-cli"):
+                    skill = root / ".agents/skills" / skill_name / "SKILL.md"
+                    if not skill.is_file():
+                        findings.append(f"project skill missing: {skill}")
+                if not (root / ".playwright/cli.config.json").is_file():
+                    findings.append("Playwright browser configuration missing; re-run cognate init")
             for name, checksum in installed.get("files", {}).items():
                 path = Path(name)
                 if not path.exists() or digest(path.read_bytes()) != checksum:
@@ -1153,6 +1211,8 @@ def main(argv: list[str] | None = None) -> int:
         sub = subs.add_parser(name)
         sub.add_argument("repo", nargs="?", default=".")
         if name == "init":
+            sub.add_argument("--decisions", action="store_true",
+                             help="opt into local Classmate, Builder and decision capture without Playwright")
             sub.add_argument("--agents", choices=("local", "global", "none"))
             sub.add_argument("--hermes-profile")
             interview = sub.add_mutually_exclusive_group()
@@ -1164,6 +1224,15 @@ def main(argv: list[str] | None = None) -> int:
             prov.add_argument("--no-provenance", dest="provenance", action="store_false")
             sub.set_defaults(provenance=None)
             sub.add_argument("--non-interactive", action="store_true")
+    sub = subs.add_parser("decisions", help="inspect or pause local decision capture")
+    actions = sub.add_subparsers(dest="action", required=True)
+    for action in ("list", "record", "pause", "resume"):
+        cmd = actions.add_parser(action)
+        cmd.add_argument("--repo", default=".")
+        if action == "list":
+            cmd.add_argument("--session")
+            cmd.add_argument("--commit", help="show only exact matches frozen at this commit")
+            cmd.add_argument("--markdown", action="store_true")
     sub = subs.add_parser("review-trigger")
     sub.add_argument("ref")
     sub.add_argument("--repo", default=".")
@@ -1229,18 +1298,21 @@ def main(argv: list[str] | None = None) -> int:
             return 1
     dispatch = {"session": session_recovery.children_command, "install": install_global, "init": init_repo, "review-trigger": review_trigger,
                 "watch-interview": watch_interview,
-                "session-id": session_id,
+                "session-id": session_id, "decisions": decision_command,
                 "retry": retry_repo, "doctor": doctor, "intent-dump": intent_dump,
                 "uninstall": uninstall_repo,
                 "uninstall-global": uninstall_global, "configure": configure_hermes,
                 "contribution": contribution_add, "architecture": architecture_put}
     try:
         result = dispatch[args.command](args)
-        print(json.dumps(result, sort_keys=True))
+        if isinstance(result, str):
+            sys.stdout.buffer.write(result.encode("utf-8"))
+        else:
+            print(json.dumps(result, sort_keys=True))
         if args.command == "doctor" and not result["ok"]:
             return 1
         return 0
-    except (CognateError, OSError, KeyError, ValueError) as exc:
+    except (CognateError, OSError, KeyError, ValueError, sqlite3.Error) as exc:
         print(json.dumps({"error": str(exc)}), file=sys.stderr)
         return 1
 

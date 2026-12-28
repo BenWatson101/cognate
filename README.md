@@ -1,11 +1,52 @@
-# Cognate Stage 1
+# Cognate
 
-Cognate packages four OpenCode roles and the existing Hermes commit interview.
-The repository owns its role snapshots and architecture records. This machine
-owns Hermes profile selection, pending contribution claims, and interview
-bookmarks. Cognate does not choose agents or invent architectural rationale.
+Cognate connects an OpenCode conversation to the code that lands in Git.
+Use **Classmate** to think through a design and **Builder** to implement it in
+the same session. The existing four-role Stage 1 setup remains the default.
 
-## Install
+## Try the decision workflow
+
+From this checkout, point Cognate at a trusted Git repository. Start with
+a disposable project if you want to inspect the generated files first.
+
+```powershell
+py .\cognate.py init C:\path\to\project --decisions --no-interviews --non-interactive
+cd C:\path\to\project
+opencode
+```
+
+Use `python3` on Linux or macOS. Requires Python 3.10+, Git and OpenCode v1
+(adapter targets v1.18.35). The plugin uses the host's `@opencode-ai/plugin`
+package and launches `py -3` on Windows or `python3` elsewhere. It uses the
+model you select in OpenCode. There is no additional model service to configure.
+Restart OpenCode after initialization.
+
+1. Start in **Classmate**. Try “What if we supported L-shaped rooms?” Pressure-test
+   the idea and make a choice such as “Let's use a rectangle with a cutout.”
+2. Switch to **Builder** in the same session. Delegate only what you want, e.g.
+   “Figure out the snapping math yourself.” Review its plan. Builder is instructed
+   to stop at consequential questions outside that scope.
+3. After verification, Builder attaches the changed files to their choices.
+   Review the diff and commit as usual. Inspect the history from the project root.
+
+```powershell
+py .cognate/cognate.py decisions list --markdown
+py .cognate/cognate.py decisions list --commit HEAD --markdown
+py .cognate/cognate.py decisions pause
+py .cognate/cognate.py decisions resume
+```
+
+Omit `--markdown` for JSON. Use `--session ses_...` to filter. Redirect Markdown
+to a file to share it after review. [Decision capture](DECISIONS.md) explains
+what gets saved, what can be missed, and how to try the workflow offline.
+
+This is an opt-in, project-local setup. It skips browser and skill provisioning,
+preserves existing role files, and remembers the selection on re-init.
+Existing Stage 1 roles can coexist. If you previously selected global agents,
+pass `--agents local` too. To keep existing interviews, omit `--no-interviews`.
+Both workflows support the optional Hermes configuration below.
+
+## Install Stage 1
 
 Requires Python 3.10+ and Git. OpenCode is needed to use the roles; Hermes is
 needed for interviews. Node.js 20+ and npm are required during `init` to
@@ -67,7 +108,7 @@ queued.
   existed, Cognate saves its exact bytes and mode, runs it, and preserves its
   exit status. The Cognate action never fails a commit when Hermes is missing.
 
-`core.hooksPath` is reported as a conflict when interviews are enabled; Cognate
+`core.hooksPath` is reported as a conflict when interviews or decisions are enabled. Cognate
 does not overwrite a shared hook directory. Existing Cognate Stage 1 intent
 records remain in place on re-init. Its old Git exclude block is removed so
 records can be versioned; pending dumps and the bookmark are copied to
@@ -228,9 +269,9 @@ workflow claim, not cryptographic authorship proof.
 The interview reads the exact commit diff, consumed provenance, any AI design
 record, prior rationale, pending intent dumps, and the review bookmark. It
 asks about human-owned decisions and audits AI-owned design against the
-declared boundary. It writes no rationale until the user answers. Default
-provenance for an unmatched commit is human implementation and human
-architecture.
+declared boundary. It writes no rationale until the user answers. Legacy
+interviews use a human default as a working assumption. With decision capture
+enabled, missing evidence leaves authorship unknown.
 
 ## Operations
 
